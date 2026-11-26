@@ -5,6 +5,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, 'common/bin/practice_tutor/widget.js'), 'utf8');
 class Element {
   constructor(tag) { this.tag = tag; this.children = []; this.attributes = {}; this.dataset = {}; this.hidden = false; this.events = {}; this.style = {}; this.classList = {add: () => {}}; this.value = ''; this.scrollHeight = 1200; this.scrollTop = 0; }
+  get tagName() { return this.tag.toUpperCase(); }
   append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }
   setAttribute(key, value) { this.attributes[key] = value; }
@@ -118,6 +119,26 @@ async function mount(standalone = false, limited = false) {
   assert.equal(panel.hidden,true,'outside click closes popup');
   assert.equal(launcher.focused,false,'outside click must not steal editor focus');
   assert.equal(launcher.attributes['data-open'],'false');
+  const pin = elements.find(element => element.className === 'tutor-icon tutor-pin');
+  launcher.onclick(); await settle();
+  assert.equal(pin.attributes['aria-pressed'], 'false');
+  pin.onclick();
+  assert.equal(pin.attributes['aria-pressed'], 'true');
+  document.events.pointerdown({target:new Element('outside')});
+  assert.equal(panel.hidden,false,'pinned chat stays open on editor clicks');
+  document.activeElement = new Element('iframe');
+  moved.window.events.blur();
+  assert.equal(panel.hidden,false,'pinned chat stays open when VS Code iframe gains focus');
+  pin.onclick();
+  assert.equal(pin.attributes['aria-pressed'], 'false');
+  moved.window.events.blur();
+  assert.equal(panel.hidden,true,'unpin restores closing on editor focus');
+  launcher.onclick(); await settle(); pin.onclick();
+  document.events.keydown({key:'Escape',stopPropagation(){},preventDefault(){}});
+  assert.equal(panel.hidden,true,'Escape still closes pinned chat');
+  launcher.onclick(); await settle();
+  elements.find(element => element.className === 'tutor-icon tutor-close').onclick();
+  assert.equal(panel.hidden,true,'close button still closes pinned chat');
   const page = await mount(true);
   page.document.events.keydown({key:'Escape',stopPropagation(){},preventDefault(){}});
   assert.equal(page.window.closed,true,'Escape closes standalone tab');
