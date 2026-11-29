@@ -667,7 +667,7 @@ echo "[e] project directory is $hwdir, setting up coder_workspace_file"
 if [ "$course_code" = "cse545" ] && [ -z "$hw_id" ]; then
     coder_workspace_file="$course_home/$module/lab--$level.code-workspace"
 elif [ -n "$hwdir" ] && [ -n "$hw_id" ]; then
-    coder_workspace_file="$hwdir/proj-$hw_id-$level.code-workspace"
+    coder_workspace_file="$hwdir/${workspace_prefix:-proj}-$hw_id-$level.code-workspace"
 else
     coder_workspace_file="$course_home/$module/exam.code-workspace"
 fi
