@@ -225,6 +225,8 @@ def launch(config, home, variants, attempt_id, override="", runtime=ATTEMPT):
             attempts.archive(entry, active)
         from practice_progress import remote_start
         selected=remote_start(config,variants,attempt_id,entry,override) if not same_attempt else None
+        if selected and pending_resume and selected!=entry.get('pending',{}).get('variant'):
+            resume=None
         chosen = select(entry, variants, attempt_id, selected or override)
         if not same_attempt:
             entry["started_at"] = attempts.now()

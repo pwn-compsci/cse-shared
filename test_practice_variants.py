@@ -247,6 +247,15 @@ class PersistenceAndUITests(unittest.TestCase):
         pv.restore_current(self.runtime)
         self.assertEqual((active / "main.cpp").read_text(), 'continued work')
 
+    def test_portal_selection_never_restores_another_variants_saved_source(self):
+        active, saved = self.saved_attempt()
+        self.client.post(self.url,data={"csrf":self.token(),"mode":"resume","attempt":saved['id']})
+        with patch('practice_progress.remote_start',return_value='secret-unseen'):
+            chosen=pv.launch(self.config,self.home,['a','secret-unseen'],'portal-choice',runtime=self.runtime)
+        self.assertEqual(chosen,'secret-unseen')
+        self.assertIsNone(json.loads(self.runtime.read_text())['resume'])
+        self.assertTrue((active.parent/saved['directory']/'main.cpp').is_file())
+
     def test_open_saved_attempt_redirects_to_its_directory_without_restart(self):
         from urllib.parse import parse_qs, urlparse, urljoin
         active, saved = self.saved_attempt()

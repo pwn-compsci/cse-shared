@@ -37,7 +37,8 @@ def remote_start(config,variants,attempt_id,entry,override='',sender=post):
     if not enabled(config):return None
     try:
         answer=sender('start',dict(identity(config),attempt_id=attempt_id,available_variants=variants,
-            encountered=entry.get('encountered',[]),last=entry.get('last'),admin_variant=override or None))
+            encountered=entry.get('encountered',[]),last=entry.get('last'),admin_variant=override or None,
+            local_variant=entry.get('pending',{}).get('variant') if entry.get('pending',{}).get('mode')=='retry' else None))
         if answer.get('variant') not in variants:raise ValueError('Unavailable selected practice variant')
         return answer['variant']
     except Exception:
