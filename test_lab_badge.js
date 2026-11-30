@@ -28,7 +28,7 @@ test("lab badge displays identity, moves, and stays inside the editor", async ()
   };
   vm.runInNewContext(fs.readFileSync(__dirname + "/common/lab-web/badge.js", "utf8"), context);
   await new Promise(setImmediate);
-  assert.equal(badge.textContent, "Class Lab 02 · Example User · pwn.college #42");
+  assert.equal(badge.textContent, "Class Lab 02 · 42 - Example User");
   assert.equal(badge.style.left, "6px");
   assert.equal(badge.style.top, "6px");
   handlers.pointerdown({ isPrimary: true, button: 0, pointerId: 1, clientX: 10, clientY: 10 });

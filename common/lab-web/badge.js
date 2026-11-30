@@ -66,8 +66,8 @@
   }).then(({ challenge, displayName, pwnId }) => {
     const match = /^lab-(\d+)$/.exec(challenge);
     const label = match ? `Class Lab ${match[1]}` : "Class Lab";
-    const identity = [displayName, pwnId ? `pwn.college #${pwnId}` : ""].filter(Boolean);
-    badge.textContent = [label, ...identity].join(" · ");
+    const identity = [pwnId, displayName].filter(Boolean).join(" - ");
+    badge.textContent = [label, identity].filter(Boolean).join(" · ");
     move(x, y);
   }).catch(() => { /* Leave the lab badge visible if identity is unavailable. */ });
 })();
