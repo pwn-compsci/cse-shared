@@ -2,6 +2,7 @@
 import argparse
 from contextlib import contextmanager
 import fcntl
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -21,6 +22,20 @@ METADATA = "__practice_variants__"
 
 def is_practice(config):
     return bool(config.get("practice_exam") or config.get("is_practice_exam"))
+
+
+def remote_progress_start(config, variants, attempt_id, entry, override, challenge_root=Path("/challenge")):
+    if not config.get("practice_progress"):
+        return None
+    # The challenge already packages the shared reporter for tester_main in bin/.
+    # A relative link in web/ would escape /challenge after the dojo copies web/.
+    path = challenge_root / "bin/practice_progress.py"
+    if not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("challenge_practice_progress", path)
+    progress = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(progress)
+    return progress.remote_start(config, variants, attempt_id, entry, override)
 
 
 def validate_legacy_history(data):
@@ -223,8 +238,7 @@ def launch(config, home, variants, attempt_id, override="", runtime=ATTEMPT):
                     raise ValueError("Saved attempt does not match the requested variant.")
                 resume = str(resume_path)
             attempts.archive(entry, active)
-        from practice_progress import remote_start
-        selected=remote_start(config,variants,attempt_id,entry,override) if not same_attempt else None
+        selected = remote_progress_start(config, variants, attempt_id, entry, override) if not same_attempt else None
         if selected and pending_resume and selected!=entry.get('pending',{}).get('variant'):
             resume=None
         chosen = select(entry, variants, attempt_id, selected or override)

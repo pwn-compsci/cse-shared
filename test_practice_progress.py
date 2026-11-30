@@ -5,6 +5,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+import sys
 from unittest.mock import Mock,patch
 
 spec=importlib.util.spec_from_file_location('test_progress_helper',Path(__file__).parent/'tester/practice_progress.py')
@@ -14,6 +15,22 @@ CONFIG={'is_practice_exam':True,'module':'mastery-practice','challenge':'level-0
 IDENTITY=dict(course_id=1500000000,dojo='cse240-dev~5f62d0b8',module='mastery-practice',challenge='level-01-warmup',pwn_college_id='777')
 
 class ProgressTests(unittest.TestCase):
+    def test_packaged_web_loads_reporter_from_challenge_bin(self):
+        root = Path(__file__).parent
+        web = root / 'exam_common/web'
+        self.assertFalse((web / 'practice_progress.py').is_symlink())
+        self.assertFalse((root / 'common/web/practice_progress.py').is_symlink())
+        with patch.object(sys, 'path', [str(web), *sys.path]):
+            from practice_variants import remote_progress_start
+        with tempfile.TemporaryDirectory() as directory:
+            challenge = Path(directory)
+            (challenge / 'bin').mkdir()
+            reporter = challenge / 'bin/practice_progress.py'
+            reporter.write_text("def remote_start(config, variants, attempt, entry, override):\n"
+                                "    return variants[1] if attempt == 'two' else None\n")
+            self.assertEqual(remote_progress_start(CONFIG, ['a', 'b'], 'two', {}, '', challenge), 'b')
+            self.assertIsNone(remote_progress_start({}, ['a', 'b'], 'two', {}, '', challenge))
+
     def test_no_opt_in_has_no_network_or_file_effects(self):
         sender=Mock()
         self.assertIsNone(progress.remote_start({'is_practice_exam':True},['a'],'one',{},sender=sender))
