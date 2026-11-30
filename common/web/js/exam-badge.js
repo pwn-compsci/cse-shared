@@ -605,7 +605,7 @@ async function updateAssignedVariant() {
 
 function installInformationBarDrag(badge) {
   const key = 'exam-info-position-v2:' + monitorStatusUrl;
-  badge.style.cssText = 'position:fixed;left:10px;right:auto;top:4px;width:max-content;min-width:0;height:28px;box-sizing:border-box;z-index:9999;display:flex;align-items:center;gap:6px;background:rgba(63,81,181,0.9);color:#fff;border:1px solid #7c87d1;padding:2px 8px;border-radius:6px;font:600 12px/1 system-ui;box-shadow:0 2px 6px #0004;pointer-events:auto;cursor:grab;user-select:none;touch-action:none;max-width:calc(100vw - 16px)';
+  badge.style.cssText = 'position:fixed;left:10px;right:auto;top:4px;width:max-content;min-width:0;height:28px;box-sizing:border-box;z-index:9999;display:flex;align-items:center;gap:6px;background:rgba(63,81,181,0.9);color:#fff;border:1px solid #7c87d1;padding:2px 8px;border-radius:6px;font:600 14px/1 system-ui;box-shadow:0 2px 6px #0004;pointer-events:auto;cursor:grab;user-select:none;touch-action:none;max-width:calc(100vw - 16px)';
   badge.title = 'Drag the information bar to move it.';
   const place = (left, top) => {
     const rect = badge.getBoundingClientRect();
@@ -661,6 +661,7 @@ function insertBadge() {
   // Create badge text
   const badgeText = document.createElement("span");
   badgeText.className = "exam-badge-label";
+  badgeText.style.cssText = "min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
   badgeText.textContent = "LEVEL_ID";
   badge.appendChild(badgeText);
   const variantLabel = document.createElement("span");
