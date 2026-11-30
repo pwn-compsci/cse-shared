@@ -289,3 +289,52 @@ updates, problem staging and problem initialization hooks. Generic editor setup
 uses an ephemeral `/opt/practice-denied.*` directory, removed at the end of
 initialization. The real level directory and any previous student work remain
 untouched, so denied launches cannot become empty saved attempts on later starts.
+
+## Opt-in development portal progress
+
+The `dev/portal-practice-progress` branch adds structured progress without changing
+regular exam selection or the legacy `trdb.db` / `/testresult` diagnostic logs.
+Only practice configs with this explicit block participate:
+
+```json
+"practice_progress": {"course_id": 1500000000, "dojo": "cse240-dev~5f62d0b8"}
+```
+
+The course must package `bin/practice_progress.py` from `tester/practice_progress.py`
+with the tester, plus the web helper symlink. The dev portal queues a selected
+variant or `random_unattempted` for the next challenge start. Startup consumes it
+through authenticated `/practice-progress/start`, passing the real startup ID and
+available variant catalogue. The server chooses an unattempted variant if one
+remains, or a random non-last variant when all have been attempted. Repeating the
+same startup ID cannot consume the next request or change the current variant.
+Existing `horse.json` encounters are retained as encountered, not as completed.
+
+`tester_main` records passed, failed, expected counts, the selected variant, and
+startup ID in a separate root-private persistent SQLite spool. A UUID identifies
+each run; retries reuse that ID. `/practice-progress/result` stores structured
+results separately from debugging logs. Completion requires a canonical full-suite
+run with expected > 0, passed == expected, failed == 0, and no custom source/test
+directory or disabled user tests. Zero-test, incomplete, failed and custom runs
+cannot count as completions. Archived-folder tests do not earn variant completion.
+Network/reporting failures do not prevent running practice; pending reports are
+retried on a later tester run. No flag or source code is sent through this path.
+
+Machine requests use the existing root-only `/opt/.ring` credential and fixed API
+origin. The new server endpoints accept only the designated pc2 student enrolled
+in the local dev course. Catalogue/selection/attempt/run data lives in
+`portal_dev.practice_*`; production course data and existing students are not
+updated. The central migration is `class_sync/migrations/create_dev_practice_progress.sql`.
+The portal has a deployment copy. The portal UI is additionally gated by
+`STUDENT_PORTAL_PRACTICE_PROGRESS=1`, dev environment and designated fixture IDs.
+
+Queuing a selection does not itself restart a running workspace. The portal says
+to restart from the course page when needed, and staff preview launches use the
+browser's own pwn.college session (sign in as pc2); they do not impersonate users.
+A legacy group flag proves that group was completed, but cannot identify which
+variant passed. Such completions remain explicitly unattributed.
+
+Verification: `sudo -n /opt/class_sync/apivenv/bin/python -m unittest
+ test_practice_progress test_practice_variants -q` and `node test_practice_variants_ui.js`.
+The server integration tests use a separate `portal_practice_test*` PostgreSQL DB
+and verify random-unattempted selection, explicit selection, duplicate starts,
+retry-safe runs, full-success-only completion, and exclusion of real students.

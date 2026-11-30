@@ -2078,6 +2078,13 @@ def run_tests(args, system_test_dir, test_dir_provided=False):
     total_tests = total_user_tests + total_system_tests
     tests_executed = total_passes + total_failures
     not_executed = max(0, total_tests - tests_executed)
+    # Optional structured progress is independent of diagnostic /testresult logs.
+    # Custom source/test directories and disabled user tests cannot earn completion.
+    if (level_config or {}).get('practice_progress'):
+        from practice_progress import record_run
+        record_run(level_config or {},total_passes,total_failures,total_tests,
+            canonical_suite=not (args.disable_user_tests or args.source_dir or test_dir_provided or user_created_system_test))
+
     
     if user_created_system_test:
         print('Flag will be in output of program, test case must include `"print_output": true`')

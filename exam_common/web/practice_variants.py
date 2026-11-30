@@ -223,7 +223,9 @@ def launch(config, home, variants, attempt_id, override="", runtime=ATTEMPT):
                     raise ValueError("Saved attempt does not match the requested variant.")
                 resume = str(resume_path)
             attempts.archive(entry, active)
-        chosen = select(entry, variants, attempt_id, override)
+        from practice_progress import remote_start
+        selected=remote_start(config,variants,attempt_id,entry,override) if not same_attempt else None
+        chosen = select(entry, variants, attempt_id, selected or override)
         if not same_attempt:
             entry["started_at"] = attempts.now()
         # Keep the legacy cycle representation usable by existing exam setup.
@@ -233,7 +235,7 @@ def launch(config, home, variants, attempt_id, override="", runtime=ATTEMPT):
         old_resume = state.get("resume") if same_attempt else resume
         state.clear()
         state.update(history=path, key=key, variants=variants, current=chosen,
-                     home=str(home), workdir=str(active), resume=old_resume)
+                     home=str(home), workdir=str(active), resume=old_resume, attempt_id=attempt_id)
     return chosen
 
 

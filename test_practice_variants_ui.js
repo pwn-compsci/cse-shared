@@ -104,7 +104,7 @@ async function mount(file, {ok = true, ready = true, saved = null, width = 1340,
     await ctx.updateAssignedVariant(); await ctx.updateAssignedVariant();
     assert.equal(identity.textContent, 'pex30 - 01F - 123 - Student');
     assert.equal(assigned.hidden, true);
-    assert.equal(bar.style.backgroundColor, '#007acc');
+    assert.equal(bar.style.backgroundColor, '#0f766e');
     identity.textContent = 'exam30 01 - 123 - Student';
     ctx.fetch = async () => ({ok:true,json:async()=>({variant:'f',practice:false})});
     await ctx.updateAssignedVariant();
