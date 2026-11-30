@@ -573,6 +573,10 @@ if [ -f /challenge/.testprobleminit ]; then
     # rm /challenge/.testprobleminit
 fi
 
+if [[ "$module" == mastery-practice && -f /challenge/bin/install_practice_tutor.py ]]; then
+    python3 /challenge/bin/install_practice_tutor.py >> "$STARTUP_LOG" 2>&1 || true
+fi
+
 cleanup_non_admin_challenge_artifacts
 
 # c_level_work_dir comes from parent call .init, .examsetup is sourced
