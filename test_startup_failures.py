@@ -30,9 +30,11 @@ class StartupFailureTests(unittest.TestCase):
             self.assertEqual(reporter.log_tail(pipe, 'token'), '[not a regular log file]')
 
     def test_reporter_is_packaged_by_both_web_directories(self):
-        expected = (ROOT / 'common/bin/report_startup_failure.py').resolve()
+        expected = (ROOT / 'common/bin/report_startup_failure.py').read_bytes()
         for variant in ('common', 'exam_common'):
-            self.assertEqual((ROOT / variant / 'web/report_startup_failure.py').resolve(), expected)
+            bundled = ROOT / variant / 'web/report_startup_failure.py'
+            self.assertFalse(bundled.is_symlink(), 'Docker rejects a symlink escaping /challenge/web')
+            self.assertEqual(bundled.read_bytes(), expected)
 
     def test_upload_budget_and_network_failure(self):
         response = MagicMock()
