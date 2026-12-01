@@ -1225,7 +1225,12 @@ if [[ -n $isExam ]]; then
     if [ -f /challenge/bin/.examsetup ]; then        
         startup_timing_begin "exam setup"
         source /challenge/bin/.examsetup
-        startup_timing_end "exam setup" "$?"
+        exam_setup_status=$?
+        startup_timing_end "exam setup" "$exam_setup_status"
+        if [ "$exam_setup_status" -ne 0 ]; then
+            echo "Exam web services failed to start; please retry the launch or contact course staff."
+            exit "$exam_setup_status"
+        fi
         echo "[i] Completed .examsetup" >> "$STARTUP_LOG"
     fi 
 

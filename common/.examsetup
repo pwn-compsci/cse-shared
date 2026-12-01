@@ -831,12 +831,29 @@ else
 fi
 
 # Start nginx with error checking
-if command -v nginx >/dev/null 2>&1; then
-    nohup nginx -c /challenge/web/nginx.conf > /challenge/web/nginx.log 2>&1 &
-    echo "[e] Started nginx" | tee -a $STARTUP_LOG
-else
-    echo "[e] WARNING: nginx not found, skipping" | tee -a $STARTUP_LOG
+report_exam_startup_failure() {
+    local reason="$1"
+    echo "[e] Startup failed: $reason" | tee -a "$STARTUP_LOG"
+    if [ -f /challenge/web/report_startup_failure.py ]; then
+        PWN_COLLEGE_ID="${pwn_college_id:-${active_pwn_college_id:-}}" \
+        MODULE="${module:-}" CHALLENGE="${challenge:-}" \
+        STARTUP_ID="$(cat /tmp/.start 2>/dev/null)" \
+        timeout -k 1 3 python3 /challenge/web/report_startup_failure.py \
+            --stage exam_web --reason "$reason" 2>&1 | tee -a "$STARTUP_LOG" || true
+    fi
+}
+
+if ! command -v nginx >/dev/null 2>&1; then
+    report_exam_startup_failure nginx_missing
+    return 1
 fi
+if ! nginx -t -c /challenge/web/nginx.conf > /challenge/web/nginx.log 2>&1; then
+    report_exam_startup_failure nginx_configuration_invalid
+    return 1
+fi
+
+nohup nginx -c /challenge/web/nginx.conf > /challenge/web/nginx.log 2>&1 &
+echo "[e] Started nginx" | tee -a "$STARTUP_LOG"
 
 echo "[e] Starting flask app" | tee -a $STARTUP_LOG
 nohup python3 /challenge/web/app.py > /var/log/nginx/flask.log 2>&1 &
@@ -847,9 +864,10 @@ echo "[e] $(date '+%Y-%m-%d %H:%M:%S.%3N') waiting for nginx and app server to s
 
 count=0
 max_attempts=10
+exam_web_readiness_deadline=$((SECONDS + 10))
 
-while [ $count -lt $max_attempts ]; do
-    /bin/curl --max-time 1 -fs -w "HTTP Status: %{http_code}\n" localhost:8080/ >> $STARTUP_LOG 2>&1
+while [ $count -lt $max_attempts ] && [ "$SECONDS" -lt "$exam_web_readiness_deadline" ]; do
+    /bin/curl --max-time 1 -fs -o /dev/null -w "HTTP Status: %{http_code}\n" localhost:8080/ >> $STARTUP_LOG 2>&1
     res=$?
     if [ $res -eq 0 ]; then
         echo "[e] $(date '+%Y-%m-%d %H:%M:%S.%3N') Service on port 8080 is ready" | tee -a $STARTUP_LOG
@@ -861,8 +879,9 @@ while [ $count -lt $max_attempts ]; do
     sleep 1
 done
 
-if [ $count -ge $max_attempts ]; then
-    echo "[e] WARNING: Service on port 8080 did not start after $max_attempts attempts" | tee -a $STARTUP_LOG
+if [ "${res:-1}" -ne 0 ]; then
+    report_exam_startup_failure web_readiness_timeout
+    return 1
 else
     echo "[e] $(date '+%Y-%m-%d %H:%M:%S.%3N') nginx and app server should be up" | tee -a $STARTUP_LOG
 
