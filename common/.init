@@ -1,5 +1,21 @@
 #!/usr/bin/env bash
 
+# Free home quota before any startup step tries to write there. The C/C++
+# extension regenerates this cache; do not scan its size or wait for a home log.
+# Drop privileges because the cache path is inside a student-controlled home.
+cleanup_cpptools_cache() {
+    if command -v runuser >/dev/null 2>&1; then
+        runuser -u hacker -- rm -rf -- /home/hacker/.cache/vscode-cpptools
+    else
+        su -s /bin/bash hacker -c 'rm -rf -- /home/hacker/.cache/vscode-cpptools'
+    fi
+}
+if cleanup_cpptools_cache; then
+    printf '%s\n' '[early-init] cpptools cache cleanup complete' >&2
+else
+    printf '%s\n' '[early-init] WARNING: cpptools cache cleanup failed' >&2
+fi
+
 # Install before dojo marks the workspace ready. Build privately, then atomically
 # replace the bin symlink; never modify the shared, read-only Nix installation.
 install_ssh_audit_entrypoint() (
@@ -397,33 +413,7 @@ timed_startup_step "tracking DB cleanup" nohup bash -c '
   [ $(stat -c%s "$db") -gt $((750*1024*1024)) ] &&
   rm -f "$db" "${db}-journal" ' | tee -a $STARTUP_LOG 2>&1
 
-cleanup_cpptools_cache() {
-### cleanup vscode-cpptools cache if it grows too large
-cache_dir="/home/hacker/.cache/vscode-cpptools"
-cache_size=$(du -sm "$cache_dir" 2>/dev/null | cut -f1)
 
-# Only proceed if cache_size is a valid number
-if [[ "$cache_size" =~ ^[0-9]+$ ]]; then
-    # If the cpptools cache directory size is greater than 200 MB, remove its contents
-    if [ "$cache_size" -gt 200 ]; then
-        echo "[i] vscode-cpptools cache size=${cache_size}MB exceeds 200MB — removing cache contents from $cache_dir" >> $STARTUP_LOG
-        # Remove directories (cache subdirs) and files inside the cache directory but keep the parent dir
-        if [ -d "$cache_dir" ]; then
-            find "$cache_dir" -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} + 2>>$STARTUP_LOG || true
-            find "$cache_dir" -mindepth 1 -maxdepth 1 -type f -exec rm -f {} + 2>>$STARTUP_LOG || true
-            echo "[i] vscode-cpptools cache cleaned" >> $STARTUP_LOG
-        else
-            echo "[i] vscode-cpptools cache dir not found: $cache_dir" >> $STARTUP_LOG
-        fi
-    else
-        echo "[i] vscode-cpptools cache (${cache_size}MB) is within the size limit" >> $STARTUP_LOG
-    fi
-else
-    echo "[i] vscode-cpptools cache dir does not exist or is inaccessible: $cache_dir" >> $STARTUP_LOG
-fi
-
-}
-timed_startup_step "cpptools cache size and cleanup" cleanup_cpptools_cache
 
 
 create_model_bad() { 
