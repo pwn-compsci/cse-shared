@@ -165,17 +165,6 @@ diff_execution_time=$((end_time - diff_start_time))
 echo "@@ .bginit @@ $(date) pid=$$, total_time=${execution_time}, self_exec=${diff_execution_time}, after core cleanups " >> "$STARTUP_LOG"
 diff_start_time=$(date +%s)
 
-if [ -d /home/hacker/.cache/vscode-cpptools ]; then 
-    THRESHOLD=102400  # 100 MB in kilobytes
-    DIR_SIZE=$(du -sk "/home/hacker/.cache/vscode-cpptools" | cut -f1)
-
-    # if cache is over 100mb then clean up cpptools cache files that are older than 2 days
-    if [ "$DIR_SIZE" -gt "$THRESHOLD" ]; then
-        find /home/hacker/.cache/vscode-cpptools -maxdepth 2 -type d -mtime +2 -print0 | xargs -0 echo >> $STARTUP_LOG
-        find /home/hacker/.cache/vscode-cpptools -maxdepth 2 -type d -mtime +2 -exec rm -rf {} \;
-    fi        
-fi 
-
 if grep -q "digital god" /.admin_access; then     
     echo "[b] Digital God Access Detected, skipping removals" >> $STARTUP_LOG
     if [ -d /challenge/model ]; then 
