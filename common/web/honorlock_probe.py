@@ -6,6 +6,7 @@ import stat
 import re
 
 EVENTS = frozenset({
+    "sdk_exam_loaded_requested", "sdk_exam_loaded_callback", "sdk_exam_loaded_failed",
     "honorlock_message", "probe_loaded", "sdk_load_started", "sdk_load_failed", "sdk_init_started",
     "sdk_init_succeeded", "sdk_init_failed", "sdk_probe_failed",
     "sdk_extension_offline", "sdk_extension_removed", "sdk_extension_verified", "honorlock:instructions:launchProctoring",
@@ -23,6 +24,7 @@ def register_routes(app, log_event):
     @app.route('/exam_api/honorlock-probe-config', methods=['GET'])
     def honorlock_probe_config():
         enabled = False
+        mode = 'passive'
         try:
             # /run is root-owned; reject symlinks and writable marker files.
             info = os.lstat('/run/cse-honorlock-sdk-probe')
@@ -30,7 +32,15 @@ def register_routes(app, log_event):
                        and not (info.st_mode & 0o022))
         except Exception:
             pass
-        return {'initialize': bool(enabled)}, 200, {'Cache-Control': 'no-store'}
+        if enabled:
+            mode = 'observe'
+            try:
+                with open('/run/cse-honorlock-sdk-probe', encoding='ascii') as marker:
+                    if marker.read(32).strip() == 'exam-loaded':
+                        mode = 'exam-loaded'
+            except Exception:
+                pass
+        return {'initialize': bool(enabled), 'mode': mode}, 200, {'Cache-Control': 'no-store'}
 
     @app.route('/exam_api/honorlock-observation', methods=['POST'])
     def honorlock_observation():

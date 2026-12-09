@@ -2,7 +2,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, mock_open
 from types import SimpleNamespace
 from flask import Flask
 
@@ -27,6 +27,10 @@ class ProbeTests(unittest.TestCase):
                     response = client.get(config_url)
                     self.assertEqual(response.json['initialize'], enabled)
                     self.assertEqual(response.headers['Cache-Control'], 'no-store')
+            with patch.object(module.os, 'lstat', return_value=SimpleNamespace(st_mode=0o100644, st_uid=0)):
+                for content, expected in (('', 'observe'), ('exam-loaded\n', 'exam-loaded'), ('other', 'observe')):
+                    with patch('builtins.open', mock_open(read_data=content)):
+                        self.assertEqual(client.get(config_url).json['mode'], expected)
             url = '/exam_api/honorlock-observation'
             for value in ({'event': []}, {'event': 'arbitrary'}, {'event': 'probe_loaded', 'secret': 'x' * 3000}):
                 self.assertEqual(client.post(url, json=value).status_code, 204)
@@ -54,7 +58,7 @@ class ProbeTests(unittest.TestCase):
     def test_script_has_no_session_lifecycle_calls(self):
         for variant in ('common', 'exam_common'):
             script = (ROOT / variant / 'web/js/honorlock-probe.js').read_text()
-            for forbidden in ('.setupSession(', '.examLoaded(', '.reload(', '.examSubmit(', '.examClosed('):
+            for forbidden in ('.setupSession(', '.reload(', '.examSubmit(', '.examClosed('):
                 self.assertNotIn(forbidden, script)
 
 if __name__ == '__main__':

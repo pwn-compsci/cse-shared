@@ -1,4 +1,4 @@
-// Observation only. Never authorizes access or changes Honorlock session state.
+// Diagnostic only. Session announcement requires explicit root exam-loaded mode.
 (() => {
   'use strict';
   try {
@@ -50,8 +50,8 @@
       } catch (_) {}
     });
     report('probe_loaded');
-    // Explicit per-page opt-in; never changes exam access or session lifecycle.
-    const initializeSDK = () => {
+    // Root-gated diagnostics; only exam-loaded mode announces this exam page.
+    const initializeSDK = mode => {
       report('sdk_load_started');
       import(sdkUrl.href).then(async ({Honorlock}) => {
         try {
@@ -65,6 +65,14 @@
             report('sdk_init_succeeded', sdk.isInitialized);
           } catch (_) {
             report('sdk_init_failed', sdk.isInitialized);
+            return;
+          }
+          if (mode === 'exam-loaded') {
+            try {
+              sdk.onExamLoaded(() => report('sdk_exam_loaded_callback', sdk.isInitialized));
+              report('sdk_exam_loaded_requested', sdk.isInitialized);
+              sdk.examLoaded();
+            } catch (_) { report('sdk_exam_loaded_failed', sdk.isInitialized); }
           }
         } catch (_) { report('sdk_probe_failed'); }
       }).catch(() => report('sdk_load_failed'));
@@ -74,7 +82,7 @@
     const timeout = setTimeout(() => controller.abort(), 2000);
     fetch(configUrl, {credentials: 'same-origin', cache: 'no-store', signal: controller.signal})
       .then(response => response.ok ? response.json() : null)
-      .then(config => { if (config && config.initialize === true) initializeSDK(); })
+      .then(config => { if (config && config.initialize === true) initializeSDK(config.mode); })
       .catch(() => {})
       .finally(() => clearTimeout(timeout));
   } catch (_) {}

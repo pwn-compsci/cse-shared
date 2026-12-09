@@ -67,3 +67,17 @@ Limits supersede v1: 120 browser reports/page, 10-second deduplication per
 message name, 2048-byte request limit, 120 accepted records/minute/process.
 No new status queries or lifecycle calls: this release discovers structures
 for later supported status/session investigation, not active-session proof.
+
+Experimental exam-loaded mode (v5), dedicated test exams ONLY:
+Write exactly exam-loaded into the root marker, then reload VS Code:
+    sudo sh -c 'printf "%s\n" exam-loaded > /run/cse-honorlock-sdk-probe; chmod 0644 /run/cse-honorlock-sdk-probe'
+An empty existing marker preserves observe mode. No marker stays passive.
+Only exam-loaded mode registers onExamLoaded and calls examLoaded() once
+after successful init. No startTime argument is supplied (no browser-history
+clear request). It never calls setupSession, examSubmit, or examClosed.
+This sends an exam-page lifecycle announcement and may affect the existing
+Honorlock test session. Callback receipt does not prove active monitoring.
+To restore observe mode, truncate the marker and reload. Removing/truncating
+it cannot undo an announcement already sent to Honorlock.
+Logs distinguish sdk_exam_loaded_requested, sdk_exam_loaded_callback and
+sdk_exam_loaded_failed; request logging does not imply acknowledgment.

@@ -42,11 +42,16 @@ const vm = require('node:vm');
     assert.deepEqual(window.location, {origin: 'https://pwn.college', href: 'https://pwn.college/'});
   }
   for (const variant of ['common', 'exam_common']) {
+    for (const mode of ['observe', 'exam-loaded', 'unknown', undefined]) {
     for (const succeeds of [false, true]) {
       const reports = [];
       let calls = 0;
+      let loaded = 0;
+      let registered = false;
       class Honorlock {
         constructor() { this.isInitialized = false; }
+        onExamLoaded() { registered = true; }
+        examLoaded() { assert.ok(registered); assert.ok(this.isInitialized); loaded++; }
         onExtensionOffline() {}
         onExtensionRemoved() {}
         onExtensionVerified() {}
@@ -58,11 +63,13 @@ const vm = require('node:vm');
         window, document: {currentScript: {src: 'https://pwn.college/js/honorlock-probe.js'}},
         URL, Date, Map, Set, AbortController, setTimeout, clearTimeout,
         loadSDK: async url => { assert.ok(url.endsWith('/vendor/honorlock-probe-1.5.2.js')); return {Honorlock}; },
-        fetch: (url, options) => { if (String(url).endsWith('honorlock-probe-config')) return Promise.resolve({ok: true, json: async () => ({initialize: true})}); reports.push(JSON.parse(options.body)); return Promise.resolve({status: 204}); }
+        fetch: (url, options) => { if (String(url).endsWith('honorlock-probe-config')) return Promise.resolve({ok: true, json: async () => ({initialize: true, mode})}); reports.push(JSON.parse(options.body)); return Promise.resolve({status: 204}); }
       });
       await new Promise(resolve => setImmediate(resolve));
       assert.equal(calls, 1);
+      assert.equal(loaded, succeeds && mode === 'exam-loaded' ? 1 : 0);
       assert.ok(reports.some(r => r.event === (succeeds ? 'sdk_init_succeeded' : 'sdk_init_failed') && r.initialized === succeeds));
+    }
     }
     const vendor = fs.readFileSync(`${variant}/web/js/vendor/honorlock-probe-1.5.2.js`, 'utf8');
     assert.equal(vendor.includes('window.location.reload()'), false);
