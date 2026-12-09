@@ -11,7 +11,7 @@ const vm = require('node:vm');
     const context = {
       window, document: {currentScript: {src: 'https://pwn.college/js/honorlock-probe.js'}},
       URL, Date, Map, Set, AbortController, setTimeout, clearTimeout,
-      fetch: (url, options) => { reports.push({url: String(url), options}); return Promise.resolve({status: 204}); }
+      fetch: (url, options) => { if (String(url).endsWith('honorlock-probe-config')) return Promise.resolve({ok: true, json: async () => ({initialize: false})}); reports.push({url: String(url), options}); return Promise.resolve({status: 204}); }
     };
     window.addEventListener = (name, callback) => { listeners[name] = callback; };
     vm.runInNewContext(source, context);
@@ -49,7 +49,7 @@ const vm = require('node:vm');
         window, document: {currentScript: {src: 'https://pwn.college/js/honorlock-probe.js'}},
         URL, Date, Map, Set, AbortController, setTimeout, clearTimeout,
         loadSDK: async url => { assert.ok(url.endsWith('/vendor/honorlock-probe-1.5.2.js')); return {Honorlock}; },
-        fetch: (url, options) => { reports.push(JSON.parse(options.body)); return Promise.resolve({status: 204}); }
+        fetch: (url, options) => { if (String(url).endsWith('honorlock-probe-config')) return Promise.resolve({ok: true, json: async () => ({initialize: true})}); reports.push(JSON.parse(options.body)); return Promise.resolve({status: 204}); }
       });
       await new Promise(resolve => setImmediate(resolve));
       assert.equal(calls, 1);

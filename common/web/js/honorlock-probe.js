@@ -7,7 +7,7 @@
     const script = document.currentScript;
     if (!script || !script.src) return;
     const sdkUrl = new URL('vendor/honorlock-probe-1.5.2.js', script.src);
-    const initEnabled = new URL(window.location.href).searchParams.get('honorlock_probe') === 'init';
+    const configUrl = new URL('../exam_api/honorlock-probe-config', script.src);
     const endpoint = new URL('../exam_api/honorlock-observation', script.src);
     const allowed = new Set([
       'honorlock:instructions:launchProctoring',
@@ -43,7 +43,7 @@
     });
     report('probe_loaded');
     // Explicit per-page opt-in; never changes exam access or session lifecycle.
-    if (initEnabled) {
+    const initializeSDK = () => {
       report('sdk_load_started');
       import(sdkUrl.href).then(async ({Honorlock}) => {
         try {
@@ -60,6 +60,14 @@
           }
         } catch (_) { report('sdk_probe_failed'); }
       }).catch(() => report('sdk_load_failed'));
-    }
+    };
+    // A missing/old endpoint, timeout, or malformed response leaves us passive.
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 2000);
+    fetch(configUrl, {credentials: 'same-origin', cache: 'no-store', signal: controller.signal})
+      .then(response => response.ok ? response.json() : null)
+      .then(config => { if (config && config.initialize === true) initializeSDK(); })
+      .catch(() => {})
+      .finally(() => clearTimeout(timeout));
   } catch (_) {}
 })();

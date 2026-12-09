@@ -34,19 +34,23 @@ modify images, publish templates, or restart services.
 Validation: project Python -m unittest test_honorlock_probe test_exam_timing
  test_exam_nginx_listeners; node --check common/web/js/honorlock-probe.js.
 
-Opt-in SDK diagnostic (v2): append ?honorlock_probe=init to the actual
-VS Code document URL (or &honorlock_probe=init if it already has a query).
-Without this parameter, the probe remains passive. Only the initial page
-URL is inspected, not parent/top frames or shared storage.
+Opt-in SDK diagnostic (v3): as root inside the TEST container, run:
+    install -o root -g root -m 0644 /dev/null /run/cse-honorlock-sdk-probe
+Then reload the editor normally. No URL parameter is required.
+The protected config endpoint returns initialize=true only for a root-owned,
+regular marker file not writable by group/others. /run must remain root-owned
+and not writable by students. Missing flag/config, fetch failures and timeouts
+leave initialization disabled. Existing containers need updated web files and
+receiver process before testing; never restart active student exams.
 
-The opt-in imports vendor/honorlock-probe-1.5.2.js and calls init() once,
-logging success/failure and the boolean isInitialized. It registers offline,
-removed, and verified callbacks. It calls no session lifecycle methods.
-This explicitly labeled MIT diagnostic derivative has exactly two behavioral
-patches: remove the installed-event reload and remove the automatic global
-Honorlock assignment. Original 1.5.2 module is retained unchanged.
-No raw errors or callback payloads are sent. A timeout means communication
-failed, not that the extension is definitely absent. Success is extension
-communication, not proof of active proctoring or matching session identity.
-The root receiver must be updated/restarted in a test container to accept
-the new sdk_* event names. Never restart live student exams for this probe.
+Disable further initialization by removing the marker and reloading the page:
+    rm /run/cse-honorlock-sdk-probe
+Already loaded listeners remain until the page is reloaded.
+
+The diagnostic imports vendor/honorlock-probe-1.5.2.js and calls init() once,
+logging success/failure and boolean isInitialized. It registers offline,
+removed, and verified callbacks, with no session lifecycle calls.
+The labeled MIT derivative removes the installed-event reload and automatic
+global assignment; the original SDK is retained unchanged.
+No errors or callback payloads are sent. Timeout means communication failed,
+not necessarily extension absence. Success is not proof of active proctoring.

@@ -1,6 +1,8 @@
 """Bounded, untrusted browser observations; no access-control side effects."""
 from flask import request
 from time import monotonic
+import os
+import stat
 
 EVENTS = frozenset({
     "probe_loaded", "sdk_load_started", "sdk_load_failed", "sdk_init_started",
@@ -16,6 +18,18 @@ EVENTS = frozenset({
 def register_routes(app, log_event):
     # Per-process bound: at most 60 accepted records/minute across all browsers.
     bucket = [monotonic(), 0]
+
+    @app.route('/exam_api/honorlock-probe-config', methods=['GET'])
+    def honorlock_probe_config():
+        enabled = False
+        try:
+            # /run is root-owned; reject symlinks and writable marker files.
+            info = os.lstat('/run/cse-honorlock-sdk-probe')
+            enabled = (stat.S_ISREG(info.st_mode) and info.st_uid == 0
+                       and not (info.st_mode & 0o022))
+        except Exception:
+            pass
+        return {'initialize': bool(enabled)}, 200, {'Cache-Control': 'no-store'}
 
     @app.route('/exam_api/honorlock-observation', methods=['POST'])
     def honorlock_observation():

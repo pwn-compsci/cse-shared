@@ -2,6 +2,8 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
 from flask import Flask
 
 ROOT = Path(__file__).parent
@@ -16,6 +18,15 @@ class ProbeTests(unittest.TestCase):
             records = []
             module.register_routes(app, lambda *a, **kw: records.append((a, kw)))
             client = app.test_client()
+            config_url = '/exam_api/honorlock-probe-config'
+            with patch.object(module.os, 'lstat', side_effect=FileNotFoundError):
+                self.assertFalse(client.get(config_url).json['initialize'])
+            for mode, uid, enabled in ((0o100644, 0, True), (0o100666, 0, False),
+                                       (0o100644, 1000, False), (0o120777, 0, False)):
+                with patch.object(module.os, 'lstat', return_value=SimpleNamespace(st_mode=mode, st_uid=uid)):
+                    response = client.get(config_url)
+                    self.assertEqual(response.json['initialize'], enabled)
+                    self.assertEqual(response.headers['Cache-Control'], 'no-store')
             url = '/exam_api/honorlock-observation'
             for value in ({'event': []}, {'event': 'arbitrary'}, {'event': 'probe_loaded', 'secret': 'x' * 300}):
                 self.assertEqual(client.post(url, json=value).status_code, 204)
