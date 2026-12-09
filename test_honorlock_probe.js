@@ -25,7 +25,16 @@ const vm = require('node:vm');
     listeners.message({source: window, origin: window.location.origin, data: null});
     listeners.message({source: window, origin: window.location.origin, data: {message: 'honorlock:extension:offline', secret: 'never log'}});
     assert.equal(reports.length, 2);
-    assert.equal(reports[1].options.body.includes('secret'), false);
+    assert.equal(reports[1].options.body.includes('never log'), false);
+    listeners.message({source: window, origin: window.location.origin, data: {
+      type: 'honorlock:session:previouslyUnknown', session_id: 'DO-NOT-LOG', state: {token: 'DO-NOT-LOG'}
+    }});
+    const observation = JSON.parse(reports[2].options.body);
+    assert.equal(observation.message_name, 'honorlock:session:previouslyUnknown');
+    assert.equal(observation.event, 'honorlock_message');
+    assert.equal(reports[2].options.body.includes('DO-NOT-LOG'), false);
+    assert.deepEqual(observation.fields.find(field => field.name === 'session_id'), {name: 'session_id', type: 'string'});
+
     // Missing extension and failed logging do not cause a navigation or throw.
     context.fetch = () => Promise.reject(new Error('offline'));
     listeners.message({source: window, origin: window.location.origin, data: {message: 'honorlock:extension:removed'}});

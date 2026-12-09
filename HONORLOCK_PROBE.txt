@@ -54,3 +54,16 @@ The labeled MIT derivative removes the installed-event reload and automatic
 global assignment; the original SDK is retained unchanged.
 No errors or callback payloads are sent. Timeout means communication failed,
 not necessarily extension absence. Success is not proof of active proctoring.
+
+Message discovery (v4): accepts names in message or type fields with an
+honorlock: / honorlock. / honorlock_ / honorlock- prefix (case insensitive),
+plus the eight outgoing protocol names documented in the installed SDK.
+Records event=honorlock_message, message_name, protocol-name classification,
+and up to 16 top-level field names/types. No field values or nested payloads.
+No cross-origin/window messages, generic unlabeled messages, or private
+extension traffic are collected. Names are not authenticated sender proof.
+Outgoing-name classification is a naming hint, not verified direction.
+Limits supersede v1: 120 browser reports/page, 10-second deduplication per
+message name, 2048-byte request limit, 120 accepted records/minute/process.
+No new status queries or lifecycle calls: this release discovers structures
+for later supported status/session investigation, not active-session proof.

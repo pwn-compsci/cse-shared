@@ -28,12 +28,21 @@ class ProbeTests(unittest.TestCase):
                     self.assertEqual(response.json['initialize'], enabled)
                     self.assertEqual(response.headers['Cache-Control'], 'no-store')
             url = '/exam_api/honorlock-observation'
-            for value in ({'event': []}, {'event': 'arbitrary'}, {'event': 'probe_loaded', 'secret': 'x' * 300}):
+            for value in ({'event': []}, {'event': 'arbitrary'}, {'event': 'probe_loaded', 'secret': 'x' * 3000}):
                 self.assertEqual(client.post(url, json=value).status_code, 204)
             self.assertEqual(records, [])
-            for _ in range(70):
+            response = client.post(url, json={'event': 'honorlock_message',
+                'message_name': 'honorlock:session:unknownState', 'payload': 'secret-token',
+                'fields': [{'name': 'session_id', 'type': 'string', 'value': 'secret-token'},
+                           {'name': 'bad', 'type': 'secret-token'}, {'name': 'status', 'type': 'string'}]})
+            self.assertEqual(response.status_code, 204)
+            self.assertEqual(records[0][1]['message_name'], 'honorlock:session:unknownState')
+            self.assertNotIn('secret-token', str(records))
+            self.assertEqual(len(records[0][1]['fields']), 2)
+            records.clear()
+            for _ in range(130):
                 self.assertEqual(client.post(url, json={'event': 'probe_loaded', 'secret': 'discard me', 'initialized': True}).status_code, 204)
-            self.assertEqual(len(records), 60)
+            self.assertEqual(len(records), 119)
             self.assertTrue(records[0][1]['initialized'])
             self.assertNotIn('secret', str(records))
             app2 = Flask(variant + 'failure')
