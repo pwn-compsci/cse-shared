@@ -6,6 +6,8 @@
     window.__cseHonorlockProbe = true;
     const script = document.currentScript;
     if (!script || !script.src) return;
+    const sdkUrl = new URL('vendor/honorlock-probe-1.5.2.js', script.src);
+    const initEnabled = new URL(window.location.href).searchParams.get('honorlock_probe') === 'init';
     const endpoint = new URL('../exam_api/honorlock-observation', script.src);
     const allowed = new Set([
       'honorlock:instructions:launchProctoring',
@@ -19,7 +21,7 @@
     ]);
     let count = 0;
     const last = new Map();
-    const report = event => {
+    const report = (event, initialized) => {
       try {
         const now = Date.now();
         if (count >= 24 || now - (last.get(event) || 0) < 10000) return;
@@ -29,7 +31,7 @@
         fetch(endpoint, {
           method: 'POST', credentials: 'same-origin', cache: 'no-store',
           headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({event}), signal: controller.signal
+          body: JSON.stringify({event, ...(typeof initialized === 'boolean' ? {initialized} : {})}), signal: controller.signal
         }).catch(() => {}).finally(() => clearTimeout(timeout));
       } catch (_) { /* Diagnostics must never affect the editor. */ }
     };
@@ -40,7 +42,24 @@
       } catch (_) {}
     });
     report('probe_loaded');
-    // Deliberately do NOT initialize the SDK. Its default installed callback
-    // reloads the page. Passive messages are untrusted observations, not proof.
+    // Explicit per-page opt-in; never changes exam access or session lifecycle.
+    if (initEnabled) {
+      report('sdk_load_started');
+      import(sdkUrl.href).then(async ({Honorlock}) => {
+        try {
+          const sdk = new Honorlock();
+          sdk.onExtensionOffline(() => report('sdk_extension_offline', sdk.isInitialized));
+          sdk.onExtensionRemoved(() => report('sdk_extension_removed', sdk.isInitialized));
+          sdk.onExtensionVerified(() => report('sdk_extension_verified', sdk.isInitialized));
+          report('sdk_init_started', sdk.isInitialized);
+          try {
+            await sdk.init();
+            report('sdk_init_succeeded', sdk.isInitialized);
+          } catch (_) {
+            report('sdk_init_failed', sdk.isInitialized);
+          }
+        } catch (_) { report('sdk_probe_failed'); }
+      }).catch(() => report('sdk_load_failed'));
+    }
   } catch (_) {}
 })();

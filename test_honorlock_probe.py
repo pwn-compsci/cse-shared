@@ -21,8 +21,9 @@ class ProbeTests(unittest.TestCase):
                 self.assertEqual(client.post(url, json=value).status_code, 204)
             self.assertEqual(records, [])
             for _ in range(70):
-                self.assertEqual(client.post(url, json={'event': 'probe_loaded', 'secret': 'discard me'}).status_code, 204)
+                self.assertEqual(client.post(url, json={'event': 'probe_loaded', 'secret': 'discard me', 'initialized': True}).status_code, 204)
             self.assertEqual(len(records), 60)
+            self.assertTrue(records[0][1]['initialized'])
             self.assertNotIn('secret', str(records))
             app2 = Flask(variant + 'failure')
             def fail(*a, **kw):
@@ -30,10 +31,10 @@ class ProbeTests(unittest.TestCase):
             module.register_routes(app2, fail)
             self.assertEqual(app2.test_client().post(url, json={'event': 'probe_loaded'}).status_code, 204)
 
-    def test_script_has_no_active_sdk_calls(self):
+    def test_script_has_no_session_lifecycle_calls(self):
         for variant in ('common', 'exam_common'):
             script = (ROOT / variant / 'web/js/honorlock-probe.js').read_text()
-            for forbidden in ('.init(', '.setupSession(', '.examLoaded(', '.reload(', '.examSubmit(', '.examClosed('):
+            for forbidden in ('.setupSession(', '.examLoaded(', '.reload(', '.examSubmit(', '.examClosed('):
                 self.assertNotIn(forbidden, script)
 
 if __name__ == '__main__':

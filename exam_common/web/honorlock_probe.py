@@ -3,7 +3,9 @@ from flask import request
 from time import monotonic
 
 EVENTS = frozenset({
-    "probe_loaded", "honorlock:instructions:launchProctoring",
+    "probe_loaded", "sdk_load_started", "sdk_load_failed", "sdk_init_started",
+    "sdk_init_succeeded", "sdk_init_failed", "sdk_probe_failed",
+    "sdk_extension_offline", "sdk_extension_removed", "sdk_extension_verified", "honorlock:instructions:launchProctoring",
     "honorlock:extension:installedSuccessfully", "honorlock:extension:sessionSetupSuccess",
     "honorlock:extension:sessionSetupError", "honorlock:extension:beginExam",
     "honorlock:extension:contentScriptInjected", "honorlock:extension:removed",
@@ -30,8 +32,12 @@ def register_routes(app, log_event):
             if bucket[1] >= 60:
                 return '', 204
             bucket[1] += 1
+            fields = {}
+            if type(data.get('initialized')) is bool:
+                fields['initialized'] = data['initialized']
             log_event('honorlock_observation', observation=event,
-                      trust='unverified_browser_report', mode='passive')
+                      trust='unverified_browser_report',
+                      mode='sdk_diagnostic' if event.startswith('sdk_') else 'passive', **fields)
         except Exception:
             pass
         return '', 204

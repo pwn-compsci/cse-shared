@@ -33,3 +33,20 @@ modify images, publish templates, or restart services.
 
 Validation: project Python -m unittest test_honorlock_probe test_exam_timing
  test_exam_nginx_listeners; node --check common/web/js/honorlock-probe.js.
+
+Opt-in SDK diagnostic (v2): append ?honorlock_probe=init to the actual
+VS Code document URL (or &honorlock_probe=init if it already has a query).
+Without this parameter, the probe remains passive. Only the initial page
+URL is inspected, not parent/top frames or shared storage.
+
+The opt-in imports vendor/honorlock-probe-1.5.2.js and calls init() once,
+logging success/failure and the boolean isInitialized. It registers offline,
+removed, and verified callbacks. It calls no session lifecycle methods.
+This explicitly labeled MIT diagnostic derivative has exactly two behavioral
+patches: remove the installed-event reload and remove the automatic global
+Honorlock assignment. Original 1.5.2 module is retained unchanged.
+No raw errors or callback payloads are sent. A timeout means communication
+failed, not that the extension is definitely absent. Success is extension
+communication, not proof of active proctoring or matching session identity.
+The root receiver must be updated/restarted in a test container to accept
+the new sdk_* event names. Never restart live student exams for this probe.

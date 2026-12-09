@@ -7,7 +7,7 @@ const vm = require('node:vm');
     const source = fs.readFileSync(`${variant}/web/js/honorlock-probe.js`, 'utf8');
     const reports = [];
     const listeners = {};
-    const window = {location: {origin: 'https://pwn.college'}};
+    const window = {location: {origin: 'https://pwn.college', href: 'https://pwn.college/'}};
     const context = {
       window, document: {currentScript: {src: 'https://pwn.college/js/honorlock-probe.js'}},
       URL, Date, Map, Set, AbortController, setTimeout, clearTimeout,
@@ -30,7 +30,34 @@ const vm = require('node:vm');
     context.fetch = () => Promise.reject(new Error('offline'));
     listeners.message({source: window, origin: window.location.origin, data: {message: 'honorlock:extension:removed'}});
     await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(window.location, {origin: 'https://pwn.college'});
+    assert.deepEqual(window.location, {origin: 'https://pwn.college', href: 'https://pwn.college/'});
   }
-  console.log('Passive probe browser checks passed (both templates).');
+  for (const variant of ['common', 'exam_common']) {
+    for (const succeeds of [false, true]) {
+      const reports = [];
+      let calls = 0;
+      class Honorlock {
+        constructor() { this.isInitialized = false; }
+        onExtensionOffline() {}
+        onExtensionRemoved() {}
+        onExtensionVerified() {}
+        async init() { calls++; if (!succeeds) throw Error('absent'); this.isInitialized = true; }
+      }
+      const window = {location: {origin: 'https://pwn.college', href: 'https://pwn.college/?honorlock_probe=init'}, addEventListener() {}};
+      const source = fs.readFileSync(`${variant}/web/js/honorlock-probe.js`, 'utf8').replace('import(sdkUrl.href)', 'loadSDK(sdkUrl.href)');
+      vm.runInNewContext(source, {
+        window, document: {currentScript: {src: 'https://pwn.college/js/honorlock-probe.js'}},
+        URL, Date, Map, Set, AbortController, setTimeout, clearTimeout,
+        loadSDK: async url => { assert.ok(url.endsWith('/vendor/honorlock-probe-1.5.2.js')); return {Honorlock}; },
+        fetch: (url, options) => { reports.push(JSON.parse(options.body)); return Promise.resolve({status: 204}); }
+      });
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(calls, 1);
+      assert.ok(reports.some(r => r.event === (succeeds ? 'sdk_init_succeeded' : 'sdk_init_failed') && r.initialized === succeeds));
+    }
+    const vendor = fs.readFileSync(`${variant}/web/js/vendor/honorlock-probe-1.5.2.js`, 'utf8');
+    assert.equal(vendor.includes('window.location.reload()'), false);
+    assert.equal(vendor.includes('globalThis.Honorlock ='), false);
+  }
+  console.log('Passive and opt-in SDK probe browser checks passed (both templates).');
 })().catch(error => { console.error(error); process.exitCode = 1; });
