@@ -60,6 +60,14 @@ def log_exam_timing(event, **fields):
         pass
 
 
+# Optional diagnostics must never prevent the exam service from starting.
+try:
+    from honorlock_probe import register_routes as register_honorlock_probe
+    register_honorlock_probe(app, log_exam_timing)
+except Exception:
+    pass
+
+
 def timed_exam_check(function):
     @wraps(function)
     def measured(*args, **kwargs):
