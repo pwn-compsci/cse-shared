@@ -67,7 +67,6 @@ EXAM_MONITOR_STATUS_FILE = os.environ.get(
     "EXAM_MONITOR_STATUS_FILE",
     "/challenge/.config/exam-monitor-status.json",
 )
-REPORTED_DUPLICATE_VSCODE_GROUPS = set()
 
 def get_current_utc_time():
     """Get current time in UTC"""
@@ -709,125 +708,23 @@ def check_admin_override():
         logger.error(f"Error checking admin override: {e}")
         return False
 
-def check_and_report_duplicate_vscode():
-    """
-    Check for duplicate VSCode extension host processes and report them.
-    Looks for processes containing both '/code-server/' and '--type=extensionHost' in their command line.
-    """
-    try:
-        global REPORTED_DUPLICATE_VSCODE_GROUPS
-        import psutil
-        
-        # Find all extension host processes
-        extension_hosts = []
-        
-        for proc in psutil.process_iter(['pid', 'cmdline', 'ppid']):
-            try:
-                cmdline = proc.info['cmdline']
-                if cmdline:
-                    cmdline_str = ' '.join(cmdline)
-                    # Check if this is a code-server extension host
-                    if '/code-server/' in cmdline_str and '--type=extensionHost' in cmdline_str:
-                        extension_hosts.append({
-                            'pid': proc.info['pid'],
-                            'ppid': proc.info['ppid'],
-                            'cmdline': cmdline_str
-                        })
-            except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-                pass
-        
-        if len(extension_hosts) < 2:
-            logger.info(f"Found {len(extension_hosts)} VSCode extension host process(es), no duplicates to report")
-            return
-        
-        # Group by parent PID to find duplicates with same parent
-        from collections import defaultdict
-        by_parent = defaultdict(list)
-        for host in extension_hosts:
-            by_parent[host['ppid']].append(host)
-        
-        # Find parents with multiple extension hosts
-        reported_any = False
-        for ppid, hosts in by_parent.items():
-            if len(hosts) >= 2:
-                # Sort by PID and report the highest PID as the extra extension host.
-                hosts_sorted = sorted(hosts, key=lambda x: x['pid'], reverse=True)
-                to_report = hosts_sorted[0]
-                report_key = (ppid, tuple(sorted(host['pid'] for host in hosts)))
-                
-                logger.warning(f"Found {len(hosts)} extension hosts with same parent (ppid={ppid})")
-                logger.warning(f"Reporting duplicate VSCode extension host with highest PID: {to_report['pid']}")
+_CONNECTION_AUDIT = None
 
-                if report_key in REPORTED_DUPLICATE_VSCODE_GROUPS:
-                    logger.info(f"Duplicate VSCode group already reported for parent {ppid}")
-                    reported_any = True
-                    continue
-                
-                try:
-                    reported_any = True
-                    
-                    # Broadcast message to student
-                    # broadcast_message("\n⚠️  Duplicate VSCode instance detected and reported, this will be investigated and you will receive an AIV if multiple instances have been used on the exam.\n")
-                    
-                    # Report to API
-                    try:
-                        # Get student and challenge info
-                        with open('/.user_info', 'r') as f:
-                            user_info_content = f.read()
-                        match = re.search(r"pwn_college_id=['\"]?(\d+)['\"]?", user_info_content)
-                        pwn_college_id = match.group(1) if match else "unknown"
-                        
-                        # Get module and challenge from level.json
-                        try:
-                            with open('/challenge/.config/level.json', 'r') as f:
-                                level_data = json.load(f)
-                                module = level_data.get('module', 'unknown')
-                                challenge = level_data.get('challenge') or level_data.get('level', 'unknown')
-                        except:
-                            module = "unknown"
-                            challenge = "unknown"
-                        
-                        # API token
-                        api_token = "08b26e01b8d9cb4f262da37836912504104296c33ab658dca836d032bc47b2ff"
-                        
-                        # Report to API
-                        api_url = "https://api.cse545.com/duplicate_vscode_detected"
-                        payload = {
-                            "pwn_college_id": pwn_college_id,
-                            "module": module,
-                            "challenge": challenge,
-                            "num_duplicates": len(hosts),
-                            "flagged_pid": to_report['pid'],
-                            "killed_pid": to_report['pid'],
-                            "parent_pid": ppid,
-                            "action": "reported_only",
-                            "killed": False,
-                            "api_token": api_token
-                        }
-                        
-                        response = requests.post(api_url, json=payload, timeout=10)
-                        if response.status_code == 200:
-                            logger.info(f"Successfully reported duplicate VSCode to API")
-                            REPORTED_DUPLICATE_VSCODE_GROUPS.add(report_key)
-                        else:
-                            logger.warning(f"API reported duplicate with status {response.status_code}")
-                    except Exception as e:
-                        logger.error(f"Failed to report duplicate VSCode to API: {e}")
-                    
-                except ProcessLookupError:
-                    logger.warning(f"Process {to_report['pid']} no longer exists")
-                except PermissionError:
-                    logger.error(f"Permission denied to inspect process {to_report['pid']}")
-                except Exception as e:
-                    logger.error(f"Failed to report process {to_report['pid']}: {e}")
-        
-        if not reported_any:
-            logger.info(f"Found {len(extension_hosts)} extension hosts but none share the same parent")
-            
-    except ImportError:
-        logger.error("psutil module not available, cannot check for duplicate VSCode processes")
-    except Exception as e:
-        logger.error(f"Error checking for duplicate VSCode processes: {e}")
+
+def check_and_report_duplicate_vscode():
+    global _CONNECTION_AUDIT
+    try:
+        if _CONNECTION_AUDIT is None:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location(
+                'workspace_connection_audit', '/challenge/bin/workspace_connection_audit.py')
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            _CONNECTION_AUDIT = module.ConnectionAudit()
+        _CONNECTION_AUDIT.report()
+    except Exception as error:
+        logger.warning('Connection evidence upload unavailable: %s', type(error).__name__)
+
 
 def check_and_kill_duplicate_vscode():
     """Backward-compatible wrapper; duplicate VSCode detection is report-only."""
