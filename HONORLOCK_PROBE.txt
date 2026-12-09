@@ -1,0 +1,35 @@
+Honorlock observation probe (not deployed to running containers)
+
+SDK: @honorlock/integration-sdk-js 1.5.2, MIT; unchanged browser module
+in common/web/js/vendor and exam_common/web/js/vendor, with upstream license.
+Registry tarball SHA-1: e4b0f38bc0e9538b0730690dba130622be194af3.
+No npm installation is required in the container image.
+
+The default injected async script is passive. It does NOT execute the SDK,
+initialize it, set up sessions, announce exam loaded, submit/close an exam,
+or change access controls. Upstream SDK initialization registers an installed
+callback that reloads the page; do not enable it during exams without review.
+The SDK is staged for a subsequent controlled experiment, not active today.
+
+The probe sends probe_loaded and allowlisted same-window, same-origin message
+names to /exam_api/honorlock-observation. No message payloads, URLs, tokens,
+student work, or session configuration are captured. Reports are untrusted
+browser observations, never authorization. No events does not mean inactive:
+Honorlock may not inject or emit messages without an approved integration.
+
+Reports use the existing log_exam_timing facility: flask log and the startup
+log sibling ending -web-timing.jsonl when its persistent logger is available.
+Records have event=honorlock_observation, observation=<name>, mode=passive,
+and trust=unverified_browser_report. Existing timing hooks also log requests.
+Browser limit: 24 reports per page, 10-second deduplication, 2-second request
+abort, no retries. Receiver: 256-byte bodies, allowlisted names, 60 accepted
+records/minute/process, always empty 204 on handled errors. Infrastructure
+failures can still return errors, which the probe ignores.
+
+Changes apply only when these templates are copied into new environments.
+Do not restart running exam containers to introduce the probe. Deployment
+must follow the existing course build/update process; this change does not
+modify images, publish templates, or restart services.
+
+Validation: project Python -m unittest test_honorlock_probe test_exam_timing
+ test_exam_nginx_listeners; node --check common/web/js/honorlock-probe.js.
