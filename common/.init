@@ -1849,6 +1849,37 @@ startup_timing_end "MUD setup"
 startup_timing_begin "final setup"
 echo "Wrapup stuff $(date) in pid=$$" | tee -a $STARTUP_LOG 
 
+# The imported networking exams can finish initialization before `dojo whoami`
+# becomes available. Keep their solution root-only until identity is ready, then
+# place it in the admin work directory. The ordinary cleanup below still removes
+# the challenge copy for accounts whose identity was unavailable at startup.
+if [ "$admin_access" = false ] && [[ "${module:-}" == exam01-netrev* ]] && [ -f /challenge/sln.py ]; then
+    deferred_exam_sln=$(mktemp /root/.cse545-exam-sln.XXXXXX)
+    if [ -n "$deferred_exam_sln" ] && install -o root -g root -m 0600 /challenge/sln.py "$deferred_exam_sln"; then
+        (
+            for attempt in {1..30}; do
+                identity=$(read_dojo_identity || true)
+                identity_id="${identity%%|*}"
+                if [[ "$identity_id" =~ ^[0-9]+$ ]]; then
+                    for admin_id in "${admin_ids[@]}"; do
+                        if [ "$identity_id" = "$admin_id" ] && safe_root_mutation_path "$clevel_work_dir/admins"; then
+                            install -d -o hacker -g hacker -m 0700 "$clevel_work_dir/admins"
+                            install -o hacker -g hacker -m 0600 "$deferred_exam_sln" "$clevel_work_dir/admins/sln.py"
+                            echo "[i] Deferred exam admin solution installed for $identity_id" >> "$STARTUP_LOG"
+                            break
+                        fi
+                    done
+                    break
+                fi
+                sleep 1
+            done
+            rm -f "$deferred_exam_sln"
+        ) >/dev/null 2>&1 </dev/null &
+    else
+        rm -f "$deferred_exam_sln"
+    fi
+fi
+
 
 
 if [ "$admin_access" = true ]; then
