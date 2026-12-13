@@ -45,8 +45,9 @@ class RldbAllowlistTests(unittest.TestCase):
                 for user_id in (201405, "201405"):
                     self.assertFalse(checks[admin_name](user_id))
                     self.assertTrue(browser("Mozilla/5.0 Chrome/130", user_id, *extra_args)[0])
-                self.assertTrue(checks[admin_name](95033))
-                self.assertTrue(browser("Mozilla/5.0 Chrome/130", "95033", *extra_args)[0])
+                for admin_id in (95033, 97169):
+                    self.assertTrue(checks[admin_name](admin_id))
+                    self.assertTrue(browser("Mozilla/5.0 Chrome/130", str(admin_id), *extra_args)[0])
                 for user_id in ("201406", "invalid", None):
                     self.assertFalse(browser("Mozilla/5.0 Chrome/130", user_id, *extra_args)[0])
                 self.assertTrue(browser("CLDB 2.1.0; Chrome", "201406", *extra_args)[0])
