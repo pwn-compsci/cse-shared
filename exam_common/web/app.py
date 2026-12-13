@@ -158,7 +158,7 @@ def is_admin_bypass_user(pwn_college_id):
         return False
 
 # Hardcoded set of pwn_college_id values that skip RLDB check
-#, 97169 
+# 97169 io1 instructor account
 # 68880 is Weiyu admin account
 # 42906 is Derek admin account
 # 97168 Erik 1 
@@ -168,7 +168,7 @@ def is_admin_bypass_user(pwn_college_id):
 # 68429 vmamshi
 # 44674 gio
 # 157464 omy1 
-BYPASS_RLDB_IDS = {95033, 42906, 70537, 44199, 67665, 57598, 68880, 13475, 97168, 129911, 78896, 64397, 109275, 68429, 44674, 157464, 200817, 35608}
+BYPASS_RLDB_IDS = {95033, 42906, 70537, 44199, 67665, 57598, 68880, 13475, 97168, 97169, 129911, 78896, 64397, 109275, 68429, 44674, 157464, 200817, 35608}
 
 # Browser-only exceptions do not bypass exam gates, passwords, or attendance.
 RLDB_ONLY_BYPASS_IDS = {201405}  # bunnyhacker
