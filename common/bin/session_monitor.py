@@ -613,6 +613,24 @@ def check_exam_attendance():
                     'type': 'admin_override'
                 }
             }
+
+        # A course-configured, expiring student test window exercises the real
+        # exam wrapper without adding the student to the admin helper list.
+        try:
+            with open('/challenge/.config/level.json') as level_file:
+                test_session = json.load(level_file).get('exam_test_session', {})
+            expires = datetime.fromisoformat(test_session.get('expires_at', '').replace('Z', '+00:00'))
+            if (test_session.get('pwn_college_id') == pwn_college_id
+                    and expires.tzinfo is not None
+                    and get_current_utc_time() < expires):
+                logger.info('Time-limited exam test session active for pwn.college ID %s', pwn_college_id)
+                return {
+                    'attending': True,
+                    'container_action': None,
+                    'session_info': {'type': 'honorlock_attendance'},
+                }
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
         
         module = None
         challenge = None
