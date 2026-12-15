@@ -530,12 +530,17 @@ configure_user_vscode_settings() {
 read_dojo_identity() {
     local whoami_output=""
     local parsed=""
+    local dojo_command=""
+    local dojo_auth_token="${DOJO_AUTH_TOKEN:-}"
 
-    if ! command -v dojo >/dev/null 2>&1; then
-        return 1
+    dojo_command=$(command -v dojo 2>/dev/null || true)
+    [ -n "$dojo_command" ] || dojo_command=/run/dojo/bin/dojo
+    [ -x "$dojo_command" ] || return 1
+    if [ -z "$dojo_auth_token" ] && [ -r /run/dojo/var/auth_token ]; then
+        dojo_auth_token=$(cat /run/dojo/var/auth_token)
     fi
 
-    whoami_output=$(dojo whoami 2>>"$STARTUP_LOG" || true)
+    whoami_output=$(DOJO_AUTH_TOKEN="$dojo_auth_token" DOJO_HOST="${DOJO_HOST:-pwn.college}" "$dojo_command" whoami 2>>"$STARTUP_LOG" || true)
     parsed=$(printf '%s\n' "$whoami_output" | sed -nE 's/.*[[:space:]]([^[:space:]]+)[[:space:]]+\(([0-9]+)\)\.?[[:space:]]*$/\2|\1/p' | head -n1)
     if [ -n "$parsed" ]; then
         printf '%s\n' "$parsed"
