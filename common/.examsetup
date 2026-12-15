@@ -849,9 +849,12 @@ count=0
 max_attempts=10
 
 while [ $count -lt $max_attempts ]; do
-    /bin/curl --max-time 1 -fs -w "HTTP Status: %{http_code}\n" localhost:8080/ >> $STARTUP_LOG 2>&1
+    http_status=$(/bin/curl --max-time 1 -s -o /dev/null -w '%{http_code}' localhost:8080/)
     res=$?
-    if [ $res -eq 0 ]; then
+    echo "HTTP Status: $http_status" >> "$STARTUP_LOG"
+    # A protected exam page returns 403 before the student logs in. That still
+    # proves nginx and Flask are ready; 5xx and connection failures do not.
+    if [ $res -eq 0 ] && { [ "$http_status" = 200 ] || [ "$http_status" = 403 ]; }; then
         echo "[e] $(date '+%Y-%m-%d %H:%M:%S.%3N') Service on port 8080 is ready" | tee -a $STARTUP_LOG
         break
     fi
