@@ -178,25 +178,13 @@ backdoor_token_password = "sunny"
 # Check if this is a practice exam
 is_practice_exam = False
 LEVEL_CONFIG_PATH = "/challenge/.config/level.json"
-
-def is_active_exam_test_session(user_id):
-    """Allow a configured student tester only until the level's UTC expiry."""
-    if not user_id:
-        return False
-    try:
-        with open(LEVEL_CONFIG_PATH) as config_file:
-            test_session = json.load(config_file).get("exam_test_session", {})
-        expires = datetime.fromisoformat(test_session.get("expires_at", "").replace("Z", "+00:00"))
-        return (test_session.get("pwn_college_id") == str(user_id)
-                and expires.tzinfo is not None
-                and datetime.now(timezone.utc) < expires)
-    except (OSError, ValueError, TypeError, AttributeError):
-        return False
+active_exam_session_monitor = False
 
 try:
     if os.path.exists(LEVEL_CONFIG_PATH):
         with open(LEVEL_CONFIG_PATH, 'r') as f:
             level_config = json.load(f)
+            active_exam_session_monitor = bool(level_config.get("active_exam_session_monitor"))
             is_practice_exam = (
                 level_config.get("is_practice_exam", False)
                 or level_config.get("practice_exam", False)
@@ -318,9 +306,35 @@ def check_session_attendance(pwn_college_id):
     if not pwn_college_id:
         logger.warning("No PWN College ID provided for session attendance check")
         return None
-    if is_active_exam_test_session(pwn_college_id):
-        logger.info("Time-limited student exam test session active for %s", pwn_college_id)
-        return True, None
+
+    if active_exam_session_monitor:
+        try:
+            payload = {
+                "pwn_college_id": pwn_college_id,
+                "module": exam_module,
+                "challenge": exam_challenge,
+            }
+            startup_id = get_exam_attempt_startup_id()
+            if startup_id:
+                payload["startup_id"] = startup_id
+            response = requests.post(
+                "https://api.cse545.com/api/exam_container_status_v2",
+                json=payload,
+                timeout=10,
+            )
+            response.raise_for_status()
+            result = response.json()
+            if (result.get("allowed") is True
+                    and result.get("mode") != "fail_open"
+                    and not result.get("monitoring_warning")):
+                return True, None
+            last_session_attendance_error = "Your exam launcher session is not active. Keep its monitoring page open."
+            logger.warning("V2 exam session denied: %s", result.get("reason"))
+            return None
+        except (requests.RequestException, ValueError) as exc:
+            last_session_attendance_error = "Could not verify the exam launcher session. Please retry."
+            logger.warning("V2 exam session check failed: %s", exc)
+            return None
     
     try:
         url = "https://api.cse545.com/session_attendance"
@@ -455,10 +469,6 @@ def check_exam_gate_status(pwn_college_id, module, challenge):
             "message": "This exam environment is missing problem metadata. Please notify your professor or proctor.",
             "requirements": []
         }
-
-    if is_active_exam_test_session(pwn_college_id):
-        logger.info("Time-limited student exam gate test for %s", pwn_college_id)
-        return {"allowed": True, "reason": "student_test_session", "requirements": []}
 
     try:
         payload = {
@@ -846,10 +856,6 @@ def check_rldb_user_agent(user_agent, pwn_college_id, sec_ch_ua_platform):
         logger.info("RLDB user agent test BYPASSED for practice exam")
         return True, "Bypassed for practice exam"
 
-    if is_active_exam_test_session(pwn_college_id):
-        logger.info("RLDB user agent test BYPASSED for time-limited student tester")
-        return True, "Bypassed for student test session"
-    
     # Skip user agent test if PWN College ID is in admin/bypass list
     if pwn_college_id:
         try:

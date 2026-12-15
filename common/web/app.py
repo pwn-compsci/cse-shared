@@ -168,18 +168,6 @@ def check_session_attendance(pwn_college_id):
         logger.warning("No PWN College ID provided for session attendance check")
         return False, None
 
-    # Keep this test account in the student path, with an explicit expiry.
-    try:
-        test_session = configjd.get("exam_test_session", {})
-        expires = datetime.fromisoformat(test_session.get("expires_at", "").replace("Z", "+00:00"))
-        if (test_session.get("pwn_college_id") == pwn_college_id
-                and expires.tzinfo is not None
-                and datetime.now(timezone.utc) < expires):
-            logger.info("Time-limited exam test session active for PWN College ID %s", pwn_college_id)
-            return True, None
-    except (ValueError, TypeError, AttributeError):
-        pass
-
     try:
         url = "https://api.cse545.com/session_attendance"
         headers = {
