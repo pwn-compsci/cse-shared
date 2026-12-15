@@ -5,6 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, mock_open
+import requests
 
 from flask import Flask, request, render_template_string, make_response, redirect
 
@@ -117,6 +118,26 @@ class ExamCheckinAccessTests(unittest.TestCase):
         html, _ = self.login()
         self.assertNotIn('<script>', html)
         self.assertIn('&lt;script&gt;', html)
+
+    def test_v2_check_requires_live_launcher_session(self):
+        path = Path(__file__).parent / 'exam_common/web/app.py'
+        tree = ast.parse(path.read_text())
+        node = next(node for node in tree.body
+                    if isinstance(node, ast.FunctionDef) and node.name == 'check_session_attendance')
+        response = Mock()
+        response.raise_for_status.return_value = None
+        api = Mock()
+        api.post.return_value = response
+        ns = dict(active_exam_session_monitor=True, timed_exam_check=lambda fn: fn,
+                  exam_module='exam01-netrev', exam_challenge='exam-01-02',
+                  get_exam_attempt_startup_id=lambda: None, requests=api, logger=Mock(),
+                  last_session_attendance_error='', last_session_student_name='')
+        api.RequestException = requests.RequestException
+        exec(compile(ast.Module(body=[node], type_ignores=[]), str(path), 'exec'), ns)
+        response.json.return_value = {'allowed': True, 'reason': 'attendance_fallback'}
+        self.assertIsNone(ns['check_session_attendance']('253206'))
+        response.json.return_value = {'allowed': True, 'reason': 'active_session_live'}
+        self.assertEqual(ns['check_session_attendance']('253206'), (True, None))
 
 
 if __name__ == '__main__':

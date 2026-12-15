@@ -325,7 +325,7 @@ def check_session_attendance(pwn_college_id):
             response.raise_for_status()
             result = response.json()
             if (result.get("allowed") is True
-                    and result.get("mode") != "fail_open"
+                    and result.get("reason") == "active_session_live"
                     and not result.get("monitoring_warning")):
                 return True, None
             last_session_attendance_error = "Your exam launcher session is not active. Keep its monitoring page open."

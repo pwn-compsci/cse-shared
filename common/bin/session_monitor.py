@@ -1074,9 +1074,8 @@ def monitor_active_exam_session():
                 continue
 
             unreachable_checks = 0
-            # Graded v2 exams need a recognized course/session context. The API's
-            # generic compatibility fallback must not unlock a graded exam.
-            allowed = bool(result.get("allowed")) and result.get("mode") != "fail_open"
+            # A live launcher heartbeat is required to unlock this graded exam.
+            allowed = bool(result.get("allowed")) and result.get("reason") == "active_session_live"
             monitoring_warning = bool(result.get("monitoring_warning"))
             reason = result.get("reason", "unknown")
 
