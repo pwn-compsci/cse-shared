@@ -1216,6 +1216,7 @@ if [ -f /challenge/bin/install_practice_tutor.py ]; then
 fi
 
 isExam=$(jq -r '.examLevel // empty' /challenge/.config/level.json)
+is_exam_source=$(jq -r '.exam_source // false' /challenge/.config/level.json)
 echo "isExam=$isExam" | tee -a $STARTUP_LOG
 if [[ -n $isExam ]]; then 
     cs_user_data_dir="/home/hacker/.local/share/code-server-exam"
@@ -1917,8 +1918,8 @@ fi
         python3 /challenge/bin/file_sync.py >> /var/log/sync.log 2>&1 &
     fi
     # Imported exam packet challenges use lab-style runners without examLevel.
-    # They are still exams, so class-lab attendance must not invalidate flags.
-    if [ -f /challenge/bin/attendance_check.py ] && [ "$isExam" != "true" ] && [[ "$module" != exam* ]]; then
+    # Their explicit exam_source marker prevents class-lab checks from invalidating flags.
+    if [ -f /challenge/bin/attendance_check.py ] && [ "$isExam" != "true" ] && [ "$is_exam_source" != "true" ]; then
         touch /var/log/attendance_check.log
         chmod 0644 /var/log/attendance_check.log
         chmod 770 /challenge/bin/attendance_check.py
