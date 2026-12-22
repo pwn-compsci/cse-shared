@@ -583,9 +583,10 @@ async function updateAssignedVariant() {
     if (typeof data.variant !== 'string') return;
     const variant = data.variant;
     const bar = document.querySelector('.exam-badge');
+    const practice = data.practice || Boolean(bar && /^PRAC\s/.test(bar.textContent));
     if (bar) {
-      bar.style.backgroundColor = data.practice ? '#007acc' : 'rgba(63,81,181,0.9)';
-      bar.style.borderColor = data.practice ? '#55a6d9' : '#7c87d1';
+      bar.style.backgroundColor = practice ? '#0f766e' : 'rgba(63,81,181,0.9)';
+      bar.style.borderColor = practice ? '#5eead4' : '#7c87d1';
     }
     const identity = document.querySelector('.exam-badge-label');
     const parts = identity && identity.textContent.match(/^(\S+)\s+(?:-\s*)?(\d+)(?:[A-Za-z]+)?(\s+-.*)?$/);
@@ -662,7 +663,7 @@ function insertBadge() {
   const badgeText = document.createElement("span");
   badgeText.className = "exam-badge-label";
   badgeText.style.cssText = "min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
-  badgeText.textContent = "LEVEL_ID";
+  badgeText.textContent = "LEVEL_ID".replace(/^mastery-practice(?=\s|$)/i, "PRAC");
   badge.appendChild(badgeText);
   const variantLabel = document.createElement("span");
   variantLabel.className = "exam-assigned-variant";
@@ -784,6 +785,10 @@ function insertBadge() {
   badge.appendChild(pasteBtn);
   document.body.appendChild(badge);
   installInformationBarDrag(badge);
+  if (/^PRAC(?:\s|$)/.test(badgeText.textContent)) {
+    badge.style.backgroundColor = '#0f766e';
+    badge.style.borderColor = '#5eead4';
+  }
   updateAssignedVariant();
   ensureMonitorHint();
   if (lastMonitorStatus) applyMonitorStatus(lastMonitorStatus);
