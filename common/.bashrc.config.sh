@@ -503,11 +503,8 @@ if [ -d /home/other/cse240 ] && [ -f /challenge/bin/checker ]; then
     # /challenge/bin/checker 
 fi 
 
-# Use the same exam marker as .init, including practice with non-legacy paths.
-# Keep directory aliases for older challenges that rely on them.
-if jq -e '(.examLevel // "") != ""' /challenge/.config/level.json >/dev/null 2>&1 ||
-   [[ "$clevel_work_dir" == *cse240/exam* || "$clevel_work_dir" == *cse240/pretest* ||
-      "$clevel_work_dir" == *cse240/pex* ]]; then
+# if exam or pretest then add tester alias
+if [[ "$clevel_work_dir" == *cse240/exam* ]] || [[ "$clevel_work_dir" == *cse240/pretest* ]] || [[ "$clevel_work_dir" == *cse240/pex* ]]; then
     alias tester="/challenge/bin/exam_tester.sh"    
 else 
     if [ -f /home/hacker/.bashrc ] && \
