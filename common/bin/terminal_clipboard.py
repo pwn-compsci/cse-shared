@@ -232,6 +232,7 @@ def tracking_allowed(level, identity):
         return False
     return module in {
         '23-proj-pointers', '25-proj-mud', '32-proj-mudshop', '33-proj-pokemud',
+        '01-proj-piglatin', '02-proj-mud', '03-proj-mudshop', '04-proj-pokemud',
     }
 
 

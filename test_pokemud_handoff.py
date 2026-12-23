@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 
-SOURCE = Path('/cse/intro-to-programming-languages/33-proj-pokemud/p33-level-01/.levelinit')
+SOURCE = Path(__file__).resolve().parents[1] / '04-proj-pokemud/p04-level-01/.levelinit'
 
 class HandoffTests(unittest.TestCase):
     def setUp(self):
@@ -18,7 +18,7 @@ class HandoffTests(unittest.TestCase):
         start = source.index('\nset -x')
         end = source.index('\nif [ -d "$latest_priorhw_level"', start)
         source = source[:start] + source[end:]
-        source = source.replace('/home/hacker/cse240/32-proj-mudshop', str(self.root / 'mudshop'))
+        source = source.replace('/home/hacker/cse240/03-proj-mudshop-text', str(self.root / 'mudshop'))
         source = source.replace('/challenge', str(self.root / 'challenge'))
         source = source.replace('/etc/bash.bashrc', str(self.root / 'bashrc'))
         source = source[:source.index('\nchown hacker:hacker')]
@@ -51,13 +51,13 @@ class HandoffTests(unittest.TestCase):
         init = init.replace('/etc/bash.bashrc', str(self.root / 'bashrc'))
         (self.root / 'home/.local/share/code-server').mkdir(parents=True)
         preamble = f"""
-module=33-proj-pokemud
-challenge=p33-level-01
+module=04-proj-pokemud
+challenge=p04-level-01
 course_code=cse240
 clevel_work_dir={self.work}
 STARTUP_LOG={challenge}/startup.log
 admin_access=true
-hw_id=33
+hw_id=04
 start_time=$(date +%s)
 safe_root_mutation_path() {{ return 0; }}
 safe_mkdir_p() {{ mkdir -p "$@"; }}

@@ -73,6 +73,12 @@
     "p23-level-03",
     "p23-level-04"
   ],
+  "01-proj-piglatin": [
+    "p01-level-01",
+    "p01-level-02",
+    "p01-level-03",
+    "p01-level-04"
+  ],
   "24-lela-struct-make": [
     "lab2411ez-struct",
     "lab2414ez-loading-struct",
@@ -98,6 +104,16 @@
     "p25-level-07",
     "p25-level-08"
   ],
+  "02-proj-mud": [
+    "p02-level-01",
+    "p02-level-02",
+    "p02-level-03",
+    "p02-level-04",
+    "p02-level-05",
+    "p02-level-06",
+    "p02-level-07",
+    "p02-level-08"
+  ],
   "27-lela-advanced-memory": [
     "lab2622ez-pass-by-address",
     "lab2724-ll-paging",
@@ -119,6 +135,15 @@
     "p32-level-06",
     "p32-level-07"
   ],
+  "03-proj-mudshop": [
+    "p03-level-01",
+    "p03-level-02",
+    "p03-level-03",
+    "p03-level-04",
+    "p03-level-05",
+    "p03-level-06",
+    "p03-level-07"
+  ],
   "33-ec-pokemud-chal": [
     "ec33-level-01",
     "ec33-level-02",
@@ -139,6 +164,13 @@
     "p33-level-03",
     "p33-level-04",
     "p33-level-05"
+  ],
+  "04-proj-pokemud": [
+    "p04-level-01",
+    "p04-level-02",
+    "p04-level-03",
+    "p04-level-04",
+    "p04-level-05"
   ],
   "34-ec-muddydriver": [
     "ec34-level-01",

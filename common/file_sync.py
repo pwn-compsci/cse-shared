@@ -349,7 +349,7 @@ def main():
         # Adds the current directory to a list so it can look at a subdirectories (for pokemud or bfs)
         workdir = [os.path.join(hwdir, level)] 
 
-        if module == "33-proj-pokemud":
+        if module in ("04-proj-pokemud", "33-proj-pokemud"):
             workdir.append(os.path.join(currentDirectory, "pokemud"))
         if module == '34-ec-muddydriver':
             workdir.append(os.path.join(currentDirectory, "muddydriver"))
@@ -412,7 +412,7 @@ def main():
                         for file in syncTheseFiles:
                             baseFileName = os.path.basename(file)
                             directParentDir = os.path.basename(os.path.dirname(file))
-                            if module == "33-proj-pokemud" and directParentDir == 'pokemud':
+                            if module in ("04-proj-pokemud", "33-proj-pokemud") and directParentDir == 'pokemud':
                                 zip.write(file, arcname=os.path.join("pokemud", baseFileName))
                             elif module == '34-ec-muddydriver' and directParentDir == 'muddydriver':
                                 zip.write(file, arcname=os.path.join("muddydriver", baseFileName))

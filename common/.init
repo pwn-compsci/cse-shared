@@ -1417,7 +1417,8 @@ if [ "${practice_access_denied:-false}" != true ] && [ -f /challenge/.moduleinit
 fi
 
 if [ "${practice_access_denied:-false}" != true ] && [ -f /challenge/.levelinit ]; then
-    if [[ "$module" = "33-proj-pokemud" && "$challenge" = "p33-level-01" ]]; then
+    if [[ ( "$module" = "33-proj-pokemud" && "$challenge" = "p33-level-01" ) ||
+          ( "$module" = "04-proj-pokemud" && "$challenge" = "p04-level-01" ) ]]; then
         level_start_time=$(date +%s)
         # PokeMUD owns prerequisite checks, including a missing main.cpp.
         # Isolate its exit and handle failure explicitly so startup can continue.
@@ -1750,7 +1751,7 @@ if [ -f /challenge/system_tests/items.json ]; then
     safe_root_mutation_path "$clevel_work_dir/items.json" && safe_root_mutation_path "$clevel_work_dir/rooms.json" && cp /challenge/system_tests/{items.json,rooms.json} "$clevel_work_dir"
 fi 
 
-if [[ $clevel_work_dir == *"25-proj-mud"* ]]; then
+if [[ $clevel_work_dir == *"25-proj-mud"* || $clevel_work_dir == *"02-proj-mud"* ]]; then
     echo "@@@@@@@@@@@@@@@@@@@ Inside if" | tee -a $STARTUP_LOG 
     if [ -f $clevel_work_dir/main.c ] && ! grep -q "//pc eof" $clevel_work_dir/main.c ; then 
         echo "Inside if2 for main.c" | tee -a $STARTUP_LOG 

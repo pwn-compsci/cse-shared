@@ -30,7 +30,7 @@ def target():
         config = json.loads(CONFIG.read_text())
         return dict(module=config['module'], challenge=config['challenge'], variant='a')
     except OSError:
-        return dict(module='25-proj-mud', challenge='p25-level-01', variant='a')
+        return dict(module='02-proj-mud', challenge='p02-level-01', variant='a')
 
 
 def register_routes(app, identity, authenticated):
