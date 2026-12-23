@@ -1,14 +1,14 @@
 # Current rollout: labs, projects, and PEX30 level 2
 
-Aita is enabled on an explicit allowlist of 126 published labs/projects in
-`intro-to-programming-languages` (24 modules). Lecture pages and retired challenges
-are excluded. Full exams are prohibited even for admins. One practice level is opted in: FC26 `pex30/level-30-02`. All other practice
+Aita is enabled on an explicit allowlist of labs and projects in opted-in
+`/cse/cse240-*` courses. `intro-to-programming-languages`, lecture pages, and retired challenges
+are excluded. A verified admin or an identified student in the running challenge can use it without current-term enrollment. Full exams are prohibited even for admins. One practice level is opted in: FC26 `pex30/level-30-02`. All other practice
 exams, including the former PEX20 pilot, remain disabled.
 
 `common/bin/practice_tutor/targets.json` is the bundle allowlist and matches the
 backend manifest. `eligibility.py` rejects assessment flags and an exam runtime
 marker before installation or serving the widget. Backend validation independently
-rejects exam targets and revokes old exam capabilities. Admins only bypass enrollment.
+rejects exam targets and revokes old exam capabilities.
 
 The shared `.init` prepares the eligible editor and starts it late, after workspace
 setup. Already-tracked projects keep their clipboard editor; other labs/projects use

@@ -108,7 +108,7 @@ def test_root_owned_assets_and_snapshot_preserve_starter_before_cleanup():
 
 def test_mud_optin_and_no_widget_without_provisioned_enrollment(tmp_path):
     config=dict(course_code='cse240',module='25-proj-mud',challenge='p25-level-01',
-                practice_tutor=dict(enabled=True,course_dir='/cse/intro-to-programming-languages'))
+                practice_tutor=dict(enabled=True,course_dir='/cse/cse240-assessments'))
     assert installer.opted_in(config)
     config_path=tmp_path/'level.json';config_path.write_text(json.dumps(config))
     secret=tmp_path/'settings.json'
@@ -122,9 +122,18 @@ def test_mud_optin_and_no_widget_without_provisioned_enrollment(tmp_path):
     assert not installer.opted_in(config)
 
 
+@pytest.mark.parametrize('course', ['/cse/cse240-assessments', '/cse/cse240-dev', '/cse/cse240-fc26'])
+def test_project_tutor_accepts_cse240_course_roots(course):
+    config=dict(course_code='cse240',module='25-proj-mud',challenge='p25-level-01',
+                practice_tutor=dict(enabled=True,course_dir=course))
+    assert installer.opted_in(config)
+    config['practice_tutor']['course_dir']='/cse/intro-to-programming-languages'
+    assert not installer.opted_in(config)
+
+
 def test_mud_denied_provisioning_never_installs_editor_assets(tmp_path):
     config=dict(course_code='cse240',module='25-proj-mud',challenge='p25-level-01',
-                practice_tutor=dict(enabled=True,course_dir='/cse/intro-to-programming-languages'))
+                practice_tutor=dict(enabled=True,course_dir='/cse/cse240-assessments'))
     config_path=tmp_path/'level.json';config_path.write_text(json.dumps(config))
     with patch.object(installer,'CONFIG',config_path),patch.object(installer,'SETTINGS',tmp_path/'settings.json'),patch.object(installer.os,'geteuid',return_value=0),patch.object(installer,'provision',side_effect=PermissionError()),patch.object(installer,'install_project_assets') as install,patch('sys.argv',['install']):
         installer.main()
@@ -161,7 +170,7 @@ def test_project_editor_patch_is_idempotent_and_preserves_clipboard_routes(tmp_p
 
 @pytest.mark.parametrize('flag,value', [('examLevel','level-20-03'),('is_exam',True),('is_practice_exam',True),('practice_exam',True)])
 def test_exam_flags_disable_installer_bridge_and_widget_even_with_valid_settings(tmp_path,flag,value):
-    config=dict(course_code='cse240',module='25-proj-mud',challenge='p25-level-01',practice_tutor=dict(enabled=True,course_dir='/cse/intro-to-programming-languages'))
+    config=dict(course_code='cse240',module='25-proj-mud',challenge='p25-level-01',practice_tutor=dict(enabled=True,course_dir='/cse/cse240-assessments'))
     config[flag]=value
     assert not installer.opted_in(config)
     config_path=tmp_path/'level.json';config_path.write_text(json.dumps(config))
@@ -174,7 +183,7 @@ def test_exam_flags_disable_installer_bridge_and_widget_even_with_valid_settings
 
 
 def test_exam_runtime_marker_disables_otherwise_allowed_lab():
-    config=dict(course_code='cse240',module='25-proj-mud',challenge='p25-level-01',practice_tutor=dict(enabled=True,course_dir='/cse/intro-to-programming-languages'))
+    config=dict(course_code='cse240',module='25-proj-mud',challenge='p25-level-01',practice_tutor=dict(enabled=True,course_dir='/cse/cse240-assessments'))
     with patch.object(Path,'exists',return_value=True):
         assert not installer.opted_in(config)
 

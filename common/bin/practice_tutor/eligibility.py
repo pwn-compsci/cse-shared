@@ -54,6 +54,6 @@ def enabled(config):
         return True
     return (allowed_config(config, targets)
             and config.get('practice_tutor', {}).get('enabled') is True
-            and config['practice_tutor'].get('course_dir') in (
-                '/cse/intro-to-programming-languages', '/cse/cse240-assessments')
+            and isinstance(config['practice_tutor'].get('course_dir'), str)
+            and re.fullmatch(r'/cse/cse240-[A-Za-z0-9-]+', config['practice_tutor']['course_dir']) is not None
             and not Path('/opt/exam_attempt_startup_id').exists())
