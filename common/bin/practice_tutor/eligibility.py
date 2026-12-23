@@ -1,4 +1,4 @@
-"""Fail-closed lab/project eligibility. Practice exams are not opted in yet."""
+"""Explicit CSE 240 lab, project, and practice eligibility."""
 import re
 
 

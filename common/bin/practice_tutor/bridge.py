@@ -18,9 +18,7 @@ def enabled():
         spec = importlib.util.spec_from_file_location('aita_scope', Path(__file__).with_name('eligibility.py'))
         scope = importlib.util.module_from_spec(spec); spec.loader.exec_module(scope)
         config = json.loads(CONFIG.read_text())
-        settings = json.loads(SECRET.read_text())
-        return (scope.enabled(config) and settings.get('module') == config['module']
-                and settings.get('challenge') == config['challenge'])
+        return scope.enabled(config)
     except (OSError, ValueError, KeyError, TypeError):
         return False
 
@@ -60,6 +58,12 @@ def register_routes(app, identity, authenticated):
     @app.get('/exam_api/tutor/session')
     def session():
         check()
+        # The button is available while provisioning retries, but no browser
+        # session is issued until a scoped server credential is available.
+        try:
+            settings()
+        except Exception:
+            return jsonify(error='Aita is temporarily unavailable. Please try again shortly.'), 503
         token = secrets.token_urlsafe(32)
         if len(tokens) >= 100:
             tokens.clear()
@@ -77,10 +81,14 @@ def register_routes(app, identity, authenticated):
             result = json.loads(SECRET.read_text())
         except (OSError, ValueError):
             result = {}
-        if result.get('expires_at', 0) < time.time() + 60:
+        config = json.loads(CONFIG.read_text())
+        if (result.get('module') != config['module'] or result.get('challenge') != config['challenge']
+                or result.get('expires_at', 0) < time.time() + 60):
             subprocess.run([sys.executable, '/opt/practice-tutor/install.py', '--credentials'],
                 cwd='/', env={'PATH': '/usr/bin:/bin'}, capture_output=True, timeout=12, check=True)
             result = json.loads(SECRET.read_text())
+        if result.get('module') != config['module'] or result.get('challenge') != config['challenge']:
+            raise ValueError('Tutor credential scope mismatch')
         return result
 
     def collect(attempt=None):

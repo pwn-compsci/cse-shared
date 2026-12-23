@@ -117,7 +117,7 @@ def snapshot(challenge=Path('/challenge')):
 
 
 def install_project_assets(config, challenge=Path('/challenge'), bundle=None):
-    """Only called after the backend confirms student/admin eligibility."""
+    """Stage the widget; the bridge gates sessions on backend credentials."""
     bundle = bundle or Path(__file__).with_name('practice_tutor')
     web = challenge / 'web'
     for source, destination in ASSETS.items():
@@ -154,6 +154,26 @@ def install_project_assets(config, challenge=Path('/challenge'), bundle=None):
     except (OSError, ValueError):
         pass
     if not alive:
+        with open('/var/log/aita-bridge.log', 'ab') as log:
+            child = subprocess.Popen([sys.executable, str(web / 'project_tutor_server.py')],
+                cwd='/', env={'PATH':'/usr/bin:/bin'}, stdout=log, stderr=log, start_new_session=True)
+        write_file(pidfile, str(child.pid), 0o600)
+
+
+def install_lab_assets(config):
+    """Use the class-lab nginx/editor overlay and its existing code service."""
+    bundle = Path(__file__).with_name('practice_tutor')
+    web = RUNTIME / 'web'
+    for source, destination in ASSETS.items():
+        write_file(web / destination, (bundle / source).read_text())
+    write_file(web / 'project_tutor_server.py', (bundle / 'project_server.py').read_text())
+    write_file(RUNTIME / 'install.py', Path(__file__).read_text())
+    for name in ('eligibility.py', 'targets.json'):
+        write_file(RUNTIME / 'practice_tutor' / name, (bundle / name).read_text())
+    pidfile = RUNTIME / 'bridge.pid'
+    try:
+        os.kill(int(pidfile.read_text()), 0)
+    except (OSError, ValueError):
         with open('/var/log/aita-bridge.log', 'ab') as log:
             child = subprocess.Popen([sys.executable, str(web / 'project_tutor_server.py')],
                 cwd='/', env={'PATH':'/usr/bin:/bin'}, stdout=log, stderr=log, start_new_session=True)
@@ -235,7 +255,7 @@ def main():
     if args.start_editor and practice:
         return
     if args.start_editor:
-        if SETTINGS.exists():
+        if config['module'] != 'weekly-labs':
             start_project_editor()
         return
     if args.snapshot:
@@ -243,6 +263,11 @@ def main():
         return
     if practice and not args.credentials:
         install_assets()
+    if not args.credentials and not practice:
+        if config['module'] == 'weekly-labs':
+            install_lab_assets(config)
+        else:
+            install_project_assets(config)
     try:
         provision(config)
     except Exception as error:
@@ -252,8 +277,6 @@ def main():
         if args.credentials:
             raise SystemExit(1)
         return
-    if not args.credentials and not practice:
-        install_project_assets(config)
     print('[tutor] Scoped tutor session installed')
 
 

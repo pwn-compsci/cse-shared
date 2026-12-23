@@ -38,9 +38,19 @@ def test_nonpilot_does_not_install():
     assert not installer.opted_in(config)
 
 
-def test_context_requires_authentication_and_browser_session_token():
+def credential_files(tmp_path, module_name='25-proj-mud', challenge='p25-level-01'):
+    config = tmp_path / 'level.json'
+    config.write_text(json.dumps(dict(module=module_name, challenge=challenge)))
+    secret = tmp_path / 'settings.json'
+    secret.write_text(json.dumps(dict(module=module_name, challenge=challenge,
+                                      endpoint_key='secret', expires_at=4102444800)))
+    return config, secret
+
+
+def test_context_requires_authentication_and_browser_session_token(tmp_path):
+    config, secret = credential_files(tmp_path)
     browser = client()
-    with patch.object(tutor, 'enabled', return_value=True), patch.object(tutor.subprocess, 'run') as run:
+    with patch.object(tutor, 'enabled', return_value=True), patch.object(tutor, 'CONFIG', config), patch.object(tutor, 'SECRET', secret), patch.object(tutor.subprocess, 'run') as run:
         assert browser.post('/exam_api/tutor/context').status_code == 403
         run.assert_not_called()
         token = browser.get('/exam_api/tutor/session').json['token']
@@ -53,11 +63,20 @@ def test_context_requires_authentication_and_browser_session_token():
         assert client(False).get('/exam_api/tutor/session').status_code == 403
 
 
-def test_identity_and_source_cannot_be_spoofed_by_browser(tmp_path):
-    settings = tmp_path / 'settings.json'
-    settings.write_text('{"endpoint_key":"secret","expires_at":4102444800}')
+def test_session_waits_for_scoped_credentials(tmp_path):
+    config, secret = credential_files(tmp_path)
+    secret.unlink()
     browser = client()
-    with patch.object(tutor, 'enabled', return_value=True), patch.object(tutor, 'SECRET', settings), patch.object(tutor.subprocess, 'run') as run, patch.object(tutor.requests, 'post') as post:
+    with patch.object(tutor, 'enabled', return_value=True), patch.object(tutor, 'CONFIG', config), patch.object(tutor, 'SECRET', secret), patch.object(tutor.subprocess, 'run', side_effect=PermissionError):
+        response = browser.get('/exam_api/tutor/session')
+        assert response.status_code == 503
+        assert 'token' not in response.json
+
+
+def test_identity_and_source_cannot_be_spoofed_by_browser(tmp_path):
+    config, settings = credential_files(tmp_path)
+    browser = client()
+    with patch.object(tutor, 'enabled', return_value=True), patch.object(tutor, 'CONFIG', config), patch.object(tutor, 'SECRET', settings), patch.object(tutor.subprocess, 'run') as run, patch.object(tutor.requests, 'post') as post:
         token = browser.get('/exam_api/tutor/session').json['token']
         run.return_value.stdout = b'{"files":{"main.c":"saved"}}'
         post.return_value.status_code = 200
@@ -106,18 +125,18 @@ def test_root_owned_assets_and_snapshot_preserve_starter_before_cleanup():
                 assert b'Aita' in app.test_client().get('/exam_api/tutor/widget.js').data
 
 
-def test_mud_optin_and_no_widget_without_provisioned_enrollment(tmp_path):
+def test_mud_optin_and_widget_survives_delayed_provisioning(tmp_path):
     config=dict(course_code='cse240',module='25-proj-mud',challenge='p25-level-01',
                 practice_tutor=dict(enabled=True,course_dir='/cse/cse240-assessments'))
     assert installer.opted_in(config)
     config_path=tmp_path/'level.json';config_path.write_text(json.dumps(config))
     secret=tmp_path/'settings.json'
     with patch.object(tutor,'CONFIG',config_path),patch.object(tutor,'SECRET',secret):
-        assert not tutor.enabled()
+        assert tutor.enabled()
         secret.write_text(json.dumps(dict(module='25-proj-mud',challenge='p25-level-01',endpoint_key='capability')))
         assert tutor.enabled()
         secret.write_text(json.dumps(dict(module='25-proj-mud',challenge='p25-level-02',endpoint_key='capability')))
-        assert not tutor.enabled()
+        assert tutor.enabled()
     config['challenge']='p25-level-09'
     assert not installer.opted_in(config)
 
@@ -131,18 +150,18 @@ def test_project_tutor_accepts_cse240_course_roots(course):
     assert not installer.opted_in(config)
 
 
-def test_mud_denied_provisioning_never_installs_editor_assets(tmp_path):
+def test_mud_denied_provisioning_still_installs_editor_assets(tmp_path):
     config=dict(course_code='cse240',module='25-proj-mud',challenge='p25-level-01',
                 practice_tutor=dict(enabled=True,course_dir='/cse/cse240-assessments'))
     config_path=tmp_path/'level.json';config_path.write_text(json.dumps(config))
     with patch.object(installer,'CONFIG',config_path),patch.object(installer,'SETTINGS',tmp_path/'settings.json'),patch.object(installer.os,'geteuid',return_value=0),patch.object(installer,'provision',side_effect=PermissionError()),patch.object(installer,'install_project_assets') as install,patch('sys.argv',['install']):
         installer.main()
-    install.assert_not_called()
+    install.assert_called_once()
 
 
 def test_mud_bridge_uses_container_assignment_not_browser(tmp_path):
     config_path=tmp_path/'level.json';config_path.write_text(json.dumps(dict(module='25-proj-mud',challenge='p25-level-04')))
-    secret=tmp_path/'settings.json';secret.write_text(json.dumps(dict(endpoint_key='secret',expires_at=4102444800)))
+    secret=tmp_path/'settings.json';secret.write_text(json.dumps(dict(module='25-proj-mud',challenge='p25-level-04',endpoint_key='secret',expires_at=4102444800)))
     browser=client()
     with patch.object(tutor,'enabled',return_value=True),patch.object(tutor,'CONFIG',config_path),patch.object(tutor,'SECRET',secret),patch.object(tutor.subprocess,'run') as run,patch.object(tutor.requests,'post') as post:
         token=browser.get('/exam_api/tutor/session').json['token']
@@ -221,9 +240,9 @@ def test_practice_bridge_rejects_stale_context_before_forwarding(tmp_path, monke
     monkeypatch.setitem(sys.modules, 'tutor_selection', SimpleNamespace(resolve=lambda attempt: {'workdir':'saved'}))
     key = 'b:'+'1'*32
     context = dict(selection=dict(key=key, label='Saved attempt · Question B'), files={'Movie.cpp':'saved'})
-    settings = tmp_path/'settings.json'
-    settings.write_text(json.dumps(dict(endpoint_key='secret', expires_at=4102444800)))
+    config, settings = credential_files(tmp_path, 'pex30', 'level-30-02')
     monkeypatch.setattr(tutor, 'SECRET', settings)
+    monkeypatch.setattr(tutor, 'CONFIG', config)
     browser = client()
     with patch.object(tutor.subprocess, 'run', return_value=SimpleNamespace(stdout=json.dumps(context))) as run, patch.object(tutor.requests, 'post') as post:
         token = browser.get('/exam_api/tutor/session?attempt=02_saved').json['token']
