@@ -1528,6 +1528,36 @@ def run_test(source_dir, test_dir, test_json_file, target_path=None, expect_fail
     return (False, failed_test_info)
 
 #
+def validate_user_test_files(user_test_paths, template_dir="/challenge/template/user_tests"):
+    """Explain missing and unchanged starter tests before running the models."""
+    valid = True
+    for user_path in user_test_paths:
+        template_path = os.path.join(template_dir, os.path.basename(user_path))
+        if not os.path.isfile(user_path):
+            print(f"{RED}User test missing:{RESET_COLOR} {user_path}")
+            if os.path.isfile(template_path):
+                print(f"Create it by copying {template_path}, then edit the new file.")
+            else:
+                print("Create the required JSON test file at that path.")
+            valid = False
+            continue
+
+        if not os.path.isfile(template_path):
+            continue
+        try:
+            with open(user_path, encoding="utf-8") as user_file, open(template_path, encoding="utf-8") as template_file:
+                unchanged = json.load(user_file) == json.load(template_file)
+        except (OSError, ValueError):
+            # Let the normal test loader report a malformed JSON file.
+            continue
+        if unchanged:
+            print(f"{RED}User test still matches the starter template:{RESET_COLOR} {user_path}")
+            print("Choose your own input (or args) and replace the placeholder in the 'output' list")
+            print("with the correct output for that input. Save the JSON file, then rerun /challenge/tester.")
+            valid = False
+    return valid
+
+
 def verify_user_tests_unique(user_test_paths, test_dir):
 
     if test_dir is None or not os.path.exists(test_dir):
@@ -2027,7 +2057,15 @@ def run_tests(args, system_test_dir, test_dir_provided=False):
                     ut_path = ut_path.replace("<hwdir>", source_dir + "/")
                     usertests[utest_id] = ut_path
 
-            print(f"{usertests}")
+            if not validate_user_test_files(usertests):
+                save_results(source_dir, -1, -1, initial_files, module_id, level_id, "")
+                send_test_results(
+                    passed_all_tests=False,
+                    test_message="Required user test missing or unchanged from starter template",
+                    flag_value=""
+                )
+                sys.exit(192)
+
             if not verify_user_tests_unique(usertests, system_test_dir):
                 print("Please fix user test case")
                 save_results(source_dir, -1, -1, initial_files, module_id, level_id, "")
@@ -2040,6 +2078,9 @@ def run_tests(args, system_test_dir, test_dir_provided=False):
 
             if len(usertests) > 0:
                 print("---------------[  User Tests  ]---------------")
+                print("Your JSON test is run against three programs: it should catch modelBad,")
+                print("pass modelGood, and pass your main.bin. PASS for modelBad means your test caught its bug.")
+                print("If modelGood fails, check your 'input', 'args', and 'output' against the correct result.")
 
             total_user_tests = len(usertests) * 3  # Each user test runs 3 sub-tests (modelBad, modelGood, user's main)
             for ut in usertests:
