@@ -1,0 +1,24 @@
+.cse240-lab-badge {
+  position: fixed;
+  top: 6px;
+  left: 6px;
+  z-index: 99999;
+  max-width: calc(100vw - 12px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-sizing: border-box;
+  background: #075e55;
+  color: #fff;
+  border: 1px solid #53b8aa;
+  border-radius: 6px;
+  padding: 5px 9px;
+  font: 600 13px/1.4 system-ui, sans-serif;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  box-shadow: 0 2px 6px #0005;
+}
+
+.cse240-lab-badge:active { cursor: grabbing; }
+.cse240-lab-badge:focus-visible { outline: 2px solid white; outline-offset: 2px; }

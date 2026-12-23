@@ -1947,6 +1947,15 @@ fi
 
 # Start the opted-in Aita editor only after workspace/environment setup.
 # The installer rechecks the lab/project allowlist and rejects exam metadata.
+if [[ "$course_code" == cse240 && "$module" == weekly-labs && -z "${isExam:-}" &&
+      -f /challenge/web/start-lab-overlay.sh ]]; then
+    startup_timing_begin "class lab editor overlay"
+    /bin/bash /challenge/web/start-lab-overlay.sh "$clevel_work_dir" "${wsname:-}" \
+        "$cs_user_data_dir" "$challenge" "${pwn_college_id:-}" "${pwn_college_name:-}" \
+        >> "$STARTUP_LOG" 2>&1
+    startup_timing_end "class lab editor overlay" "$?"
+fi
+
 if [ -f /opt/practice-tutor/install.py ]; then
     python3 /opt/practice-tutor/install.py --start-editor >> "$STARTUP_LOG" 2>&1 || true
 fi
