@@ -23,6 +23,15 @@ def is_practice(config):
     return bool(config.get("practice_exam") or config.get("is_practice_exam"))
 
 
+def practice_topic_number(config):
+    """Use the published practice challenge number, not its legacy hw level."""
+    challenge = config.get("challenge") or config.get("examLevel") or ""
+    if not isinstance(challenge, str):
+        return None
+    match = re.fullmatch(r"level-(\d{2})-(?:warmup|rehearsal)", challenge)
+    return match.group(1) if match else None
+
+
 def validate_legacy_history(data):
     """Migrate practice preferences, never arbitrary saved-work paths."""
     if not isinstance(data, dict):
@@ -268,7 +277,10 @@ def register_routes(app, config_path=CONFIG, runtime=ATTEMPT):
             matches = re.findall(r'^chosen_problem=([A-Za-z0-9_-]+)\s*$', payload, re.MULTILINE)
             if not matches:
                 return '', 503
-            return {'variant': matches[-1], 'practice': is_practice(config)}, 200, {'Cache-Control': 'no-store'}
+            result = {'variant': matches[-1], 'practice': is_practice(config)}
+            if result['practice'] and (topic := practice_topic_number(config)):
+                result['topic_number'] = topic
+            return result, 200, {'Cache-Control': 'no-store'}
         except (OSError, ValueError):
             return '', 503
 
@@ -276,7 +288,9 @@ def register_routes(app, config_path=CONFIG, runtime=ATTEMPT):
     def practice_badge():
         try:
             config, state = context()
-            label = f"{config['module']} - {config['level']}{state['current']}"
+            topic = practice_topic_number(config)
+            label = (f"PRAC - {topic}{state['current'].upper()}" if topic else
+                     f"{config['module']} - {config['level']}{state['current']}")
             return {"label": label}, 200, {"Cache-Control": "no-store"}
         except (OSError, ValueError, KeyError):
             return "", 503, {"Cache-Control": "no-store"}
