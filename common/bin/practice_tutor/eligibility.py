@@ -23,7 +23,7 @@ def allowed_config(config, targets):
 
 
 MASTERY_CHALLENGES = frozenset(
-    f'level-{number:02d}-{kind}-{letter}' for number in range(1, 19)
+    f'level-{number:02d}-{kind}-{letter}' for number in range(1, 14)
     for kind in ('warmup', 'rehearsal')
     for letter in ('abcde' if kind == 'warmup' else 'fghij')) | {
                        f'level-05-extra-{letter}' for letter in 'fghij'}
