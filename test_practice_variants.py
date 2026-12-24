@@ -30,8 +30,8 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(set(entry["encountered"]), {"a", "b"})
 
     def test_current_practice_topic_number_uses_challenge_id(self):
-        self.assertEqual(pv.practice_topic_number({"challenge": "level-06-warmup", "level": "03"}), "06")
-        self.assertEqual(pv.practice_topic_number({"examLevel": "level-11-rehearsal"}), "11")
+        self.assertEqual(pv.practice_topic_number({"challenge": "level-06-warmup-a", "level": "03"}), "06")
+        self.assertEqual(pv.practice_topic_number({"examLevel": "level-11-rehearsal-f"}), "11")
         self.assertIsNone(pv.practice_topic_number({"module": "pex23", "level": "01"}))
 
 
@@ -80,8 +80,8 @@ class BadgeRouteTests(unittest.TestCase):
     def test_current_practice_badge_and_variant_use_topic_number(self):
         with tempfile.TemporaryDirectory() as folder:
             config = Path(folder, "level.json")
-            config.write_text(json.dumps({"module": "mastery-practice", "level": "03",
-                                          "challenge": "level-06-warmup", "is_practice_exam": True}))
+            config.write_text(json.dumps({"module": "mastery-prac-06-warmup", "level": "03",
+                                          "challenge": "level-06-warmup-a", "is_practice_exam": True}))
             config.with_name("chosen_problem.dat").write_text("chosen_problem=a\n")
             runtime = Path(folder, "runtime.json")
             runtime.write_text(json.dumps({"current": "a"}))
@@ -214,7 +214,7 @@ class PersistenceAndUITests(unittest.TestCase):
         chosen = self.config_path.with_name('chosen_problem.dat')
         chosen.write_text('chosen_problem=a\nchosen_problem=f\n')
         self.assertEqual(self.client.get('/exam_api/assigned-variant').json, {'variant': 'f', 'practice': True})
-        self.config_path.write_text(json.dumps(dict(self.config, challenge='level-06-warmup')))
+        self.config_path.write_text(json.dumps(dict(self.config, challenge='level-06-warmup-a')))
         self.assertEqual(self.client.get('/exam_api/assigned-variant').json,
                          {'variant': 'f', 'practice': True, 'topic_number': '06', 'level_number': '01'})
         self.config_path.write_text(json.dumps({'examLevel': 'exam-30-01'}))
@@ -226,7 +226,7 @@ class PersistenceAndUITests(unittest.TestCase):
         response = self.client.get(self.url + '/badge')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json, {'label': 'pex23 - 01a'})
-        self.config_path.write_text(json.dumps(dict(self.config, challenge='level-06-warmup')))
+        self.config_path.write_text(json.dumps(dict(self.config, challenge='level-06-warmup-a')))
         self.assertEqual(self.client.get(self.url + '/badge').json, {'label': 'Prac06 - 01A'})
         self.config_path.write_text(json.dumps(self.config))
         pv.launch(self.config, self.home, ['a'], 'second', runtime=self.runtime)

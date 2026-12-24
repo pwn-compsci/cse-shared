@@ -68,7 +68,7 @@ def register_routes(app, identity, authenticated):
         if len(tokens) >= 100:
             tokens.clear()
         tokens.add(token)
-        if target()['module'] not in ('pex20', 'pex23', 'pex30', 'mastery-practice'):
+        if target()['module'] not in ('pex20', 'pex23', 'pex30') and not str(target()['module']).startswith('mastery-prac-'):
             return jsonify(token=token), 200, {'Cache-Control': 'no-store'}
         try:
             selected = collect(request.args.get('attempt'))
@@ -96,7 +96,7 @@ def register_routes(app, identity, authenticated):
         # must be read by hacker, never by root. Do not inherit service credentials.
         options = {}
         command = [sys.executable, str(Path(__file__).with_name('tutor_context.py'))]
-        if target()['module'] in ('pex20', 'pex23', 'pex30', 'mastery-practice'):
+        if target()['module'] in ('pex20', 'pex23', 'pex30') or str(target()['module']).startswith('mastery-prac-'):
             from tutor_selection import resolve
             options = dict(input=json.dumps(resolve(attempt)), text=True)
             command.append('--practice')

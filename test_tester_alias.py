@@ -16,8 +16,8 @@ class TesterAliasTest(unittest.TestCase):
             shell = 'clevel_work_dir="$1"\nshopt -s expand_aliases\ntester() { :; }\n'
             shell += alias_block.replace("/challenge/.config/level.json", str(level))
             for metadata, workdir, expected in [
-                ({"examLevel": "level-01-warmup", "is_practice_exam": True},
-                 "/home/hacker/cse240/mastery-practice/level-01-warmup/01", "alias"),
+                ({"examLevel": "level-01-warmup-a", "is_practice_exam": True},
+                 "/home/hacker/cse240/mastery-prac-01-warmup/level-01-warmup-a/01", "alias"),
                 ({"examLevel": "exam-01"}, "/home/hacker/work/exam-01", "alias"),
                 ({}, "/home/hacker/cse240/pex20/01", "alias"),
                 ({}, "/home/hacker/cse240/classlab01/01", "function"),

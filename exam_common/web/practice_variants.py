@@ -28,7 +28,7 @@ def practice_topic_number(config):
     challenge = config.get("challenge") or config.get("examLevel") or ""
     if not isinstance(challenge, str):
         return None
-    match = re.fullmatch(r"level-(\d{2})-(?:warmup|rehearsal)", challenge)
+    match = re.fullmatch(r"level-(\d{2})-(?:warmup|rehearsal|extra)-[a-j]", challenge)
     return match.group(1) if match else None
 
 
@@ -189,7 +189,11 @@ def launch(config, home, variants, attempt_id, override="", runtime=ATTEMPT):
     variants = sorted(set(variants))
     if not variants or any(not re.fullmatch(r"[A-Za-z0-9_-]+", v) for v in variants):
         raise ValueError("variant directory IDs must contain letters, digits, underscores or hyphens")
-    key = json.dumps([config.get("module"), config.get("level")], separators=(",", ":"))
+    # The legacy level is a tester fixture number shared by several native
+    # challenges. Keep each challenge's practice history independent.
+    identity = (config.get("challenge") if str(config.get("module", "")).startswith("mastery-prac-")
+                else config.get("level"))
+    key = json.dumps([config.get("module"), identity], separators=(",", ":"))
     path = str(Path(home) / ".vscode/horse.json")
     with history_file(path, migrate_legacy=True) as history:
         metadata = history.setdefault(METADATA, {})

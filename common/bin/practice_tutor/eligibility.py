@@ -23,14 +23,19 @@ def allowed_config(config, targets):
 
 
 MASTERY_CHALLENGES = frozenset(
-    f'level-{number:02d}-{kind}' for number in range(1, 19)
-    for kind in ('warmup', 'rehearsal')) | {'level-05-extra'}
+    f'level-{number:02d}-{kind}-{letter}' for number in range(1, 19)
+    for kind in ('warmup', 'rehearsal')
+    for letter in ('abcde' if kind == 'warmup' else 'fghij')) | {
+                       f'level-05-extra-{letter}' for letter in 'fghij'}
 
 
 def practice_enabled(config):
     return (isinstance(config, dict) and config.get('course_code') == 'cse240'
-            and ((config.get('module') == 'mastery-practice'
-                  and config.get('challenge') in MASTERY_CHALLENGES)
+            and ((isinstance((module := config.get('module')), str)
+                  and re.fullmatch(r'mastery-prac-\d{2}-(?:warmup|rehearsal|extra)', module)
+                  and config.get('challenge') in MASTERY_CHALLENGES
+                  and config['challenge'].removeprefix('level-').rsplit('-', 1)[0]
+                  == module.removeprefix('mastery-prac-'))
                  or (config.get('module') in ('pex20', 'pex23', 'pex30')
                      and config.get('challenge') in {f"level-{config['module'][3:]}-{n:02d}" for n in range(1, 7)}))
             and config.get('is_practice_exam') is True and config.get('examLevel') in (config['challenge'], 'exam-' + config['challenge'].removeprefix('level-'))
@@ -39,7 +44,7 @@ def practice_enabled(config):
                         for key, value in config.items())
             and isinstance(config.get('practice_tutor'), dict)
             and config['practice_tutor'].get('enabled') is True
-            and config['practice_tutor'].get('course_dir') in (('/cse/cse240-dev',) if config['module'] == 'mastery-practice'
+            and config['practice_tutor'].get('course_dir') in (('/cse/cse240-dev',) if str(config['module']).startswith('mastery-prac-')
                 else ('/cse/cse240-fc26', '/cse/cse240-fb26')))
 
 
