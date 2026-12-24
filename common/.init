@@ -1641,7 +1641,9 @@ if ! grep -q "DO_NOT_AUTOLOAD" $ENVFILE && [ -d $clevel_work_dir ]; then
     if [[ -d /home/other ]]; then 
         wsname="$(realpath $task_work_dir/../admin-access-of-240coder.code-workspace)"
     else 
-        if [[ -n "$hw_id" ]]; then 
+        if jq -e '(.practice_exam // false) or (.is_practice_exam // false)' /challenge/.config/level.json >/dev/null; then
+            wsname="$(realpath "$hwdir/$challenge.code-workspace")"
+        elif [[ -n "$hw_id" ]]; then
             wsname="$(realpath $clevel_work_dir/../proj-$hw_id-$level.code-workspace)"
         else # we have lab_id b/c it must be one or the other
             wsname="$(realpath $clevel_work_dir/../lab-$lab_id-$level.code-workspace)"
