@@ -1473,7 +1473,21 @@ def run_test(source_dir, test_dir, test_json_file, target_path=None, expect_fail
        failed_test_info['missing_output'] = 'non-printable characters'
        return (False, failed_test_info)
 
-    if test_type == "output_size":
+    if test_type == "output_exact":
+        expected_exact = test_json.get("exactOutput")
+        if not isinstance(expected_exact, str):
+            raise ValueError(f"Test case {test_json_file} needs a string exactOutput")
+        matches = actual_output == expected_exact
+        if matches != expect_failure:
+            print(f"{GREEN}\u2714 PASS{RESET_COLOR} {test_name} ran in {time.time()-start_time:.2f}s")
+            return True
+        failed_test_message(target_path, args, input_data, test_name, test_description,
+                            start_time, hidden_test=hidden_test, output_type="")
+        print(f"Expected exact stdout: {expected_exact!r}")
+        print(f"Actual stdout:         {actual_output!r}")
+        failed_test_info['missing_output'] = 'exact stdout mismatch'
+        return (False, failed_test_info)
+    elif test_type == "output_size":
         if len(actual_output) < test_json["max_size"]:
             print(f"{GREEN}\u2714 PASS{RESET_COLOR} {test_name} ran in {time.time()-start_time:.2f}s")
             return True
