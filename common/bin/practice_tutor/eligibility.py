@@ -25,14 +25,13 @@ def allowed_config(config, targets):
 MASTERY_CHALLENGES = frozenset(
     f'level-{number:02d}-{kind}-{letter}' for number in range(1, 14)
     for kind in ('warmup', 'rehearsal')
-    for letter in ('abcde' if kind == 'warmup' else 'fghij')) | {
-                       f'level-05-extra-{letter}' for letter in 'fghij'}
+    for letter in ('abcde' if kind == 'warmup' else 'fghij'))
 
 
 def practice_enabled(config):
     return (isinstance(config, dict) and config.get('course_code') == 'cse240'
             and ((isinstance((module := config.get('module')), str)
-                  and re.fullmatch(r'mastery-prac-\d{2}-(?:warmup|rehearsal|extra)', module)
+                  and re.fullmatch(r'mastery-prac-\d{2}-(?:warmup|rehearsal)', module)
                   and config.get('challenge') in MASTERY_CHALLENGES
                   and config['challenge'].removeprefix('level-').rsplit('-', 1)[0]
                   == module.removeprefix('mastery-prac-'))
