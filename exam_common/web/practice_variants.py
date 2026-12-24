@@ -24,7 +24,7 @@ def is_practice(config):
 
 
 def practice_topic_number(config):
-    """Use the published practice challenge number, not its legacy hw level."""
+    """Read the current course topic alongside the legacy hw level."""
     challenge = config.get("challenge") or config.get("examLevel") or ""
     if not isinstance(challenge, str):
         return None
@@ -279,7 +279,9 @@ def register_routes(app, config_path=CONFIG, runtime=ATTEMPT):
                 return '', 503
             result = {'variant': matches[-1], 'practice': is_practice(config)}
             if result['practice'] and (topic := practice_topic_number(config)):
-                result['topic_number'] = topic
+                level = str(config.get('level', ''))
+                if re.fullmatch(r'\d{2}', level):
+                    result.update(topic_number=topic, level_number=level)
             return result, 200, {'Cache-Control': 'no-store'}
         except (OSError, ValueError):
             return '', 503
@@ -289,8 +291,10 @@ def register_routes(app, config_path=CONFIG, runtime=ATTEMPT):
         try:
             config, state = context()
             topic = practice_topic_number(config)
-            label = (f"PRAC - {topic}{state['current'].upper()}" if topic else
-                     f"{config['module']} - {config['level']}{state['current']}")
+            level = str(config['level'])
+            label = (f"Prac{topic} - {level}{state['current'].upper()}"
+                     if topic and re.fullmatch(r'\d{2}', level) else
+                     f"{config['module']} - {level}{state['current']}")
             return {"label": label}, 200, {"Cache-Control": "no-store"}
         except (OSError, ValueError, KeyError):
             return "", 503, {"Cache-Control": "no-store"}

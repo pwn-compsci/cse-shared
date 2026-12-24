@@ -106,9 +106,11 @@ async function mount(file, {ok = true, ready = true, saved = null, width = 1340,
     assert.equal(assigned.hidden, true);
     assert.equal(bar.style.backgroundColor, '#0f766e');
     identity.textContent = 'PRAC - 03 - 123 - Student';
-    ctx.fetch = async () => ({ok:true,json:async()=>({variant:'a',practice:true,topic_number:'06'})});
+    ctx.fetch = async () => ({ok:true,json:async()=>({variant:'a',practice:true,topic_number:'06',level_number:'03'})});
     await ctx.updateAssignedVariant();
-    assert.equal(identity.textContent, 'PRAC - 06A - 123 - Student');
+    assert.equal(identity.textContent, 'Prac06 - 03A - 123 - Student');
+    await ctx.updateAssignedVariant();
+    assert.equal(identity.textContent, 'Prac06 - 03A - 123 - Student');
     identity.textContent = 'exam30 01 - 123 - Student';
     ctx.fetch = async () => ({ok:true,json:async()=>({variant:'f',practice:false})});
     await ctx.updateAssignedVariant();

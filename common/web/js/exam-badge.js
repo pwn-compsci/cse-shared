@@ -591,9 +591,10 @@ async function updateAssignedVariant() {
     const identity = document.querySelector('.exam-badge-label');
     const parts = identity && identity.textContent.match(/^(\S+)\s+(?:-\s*)?(\d+)(?:[A-Za-z]+)?(\s+-.*)?$/);
     if (parts) {
-      const topic = practice && /^\d{2}$/.test(data.topic_number) ? data.topic_number : parts[2];
-      const prefix = practice && topic !== parts[2] ? 'PRAC' : parts[1];
-      identity.textContent = prefix + ' - ' + topic + variant.toUpperCase() + (parts[3] || '');
+      const currentPractice = practice && /^\d{2}$/.test(data.topic_number) && /^\d{2}$/.test(data.level_number);
+      const prefix = currentPractice ? 'Prac' + data.topic_number : parts[1];
+      const level = currentPractice ? data.level_number : parts[2];
+      identity.textContent = prefix + ' - ' + level + variant.toUpperCase() + (parts[3] || '');
       label.textContent = '';
       label.hidden = true;
     } else {

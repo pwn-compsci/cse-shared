@@ -89,9 +89,9 @@ class BadgeRouteTests(unittest.TestCase):
             pv.register_routes(app, config, runtime)
             client = app.test_client()
             self.assertEqual(client.get("/exam_api/assigned-variant").json,
-                             {"variant": "a", "practice": True, "topic_number": "06"})
+                             {"variant": "a", "practice": True, "topic_number": "06", "level_number": "03"})
             self.assertEqual(client.get("/exam_api/practice-variants/badge").json,
-                             {"label": "PRAC - 06A"})
+                             {"label": "Prac06 - 03A"})
 
 
 @unittest.skipUnless(os.geteuid() == 0, "root-owned persistence tests; run with sudo")
@@ -216,7 +216,7 @@ class PersistenceAndUITests(unittest.TestCase):
         self.assertEqual(self.client.get('/exam_api/assigned-variant').json, {'variant': 'f', 'practice': True})
         self.config_path.write_text(json.dumps(dict(self.config, challenge='level-06-warmup')))
         self.assertEqual(self.client.get('/exam_api/assigned-variant').json,
-                         {'variant': 'f', 'practice': True, 'topic_number': '06'})
+                         {'variant': 'f', 'practice': True, 'topic_number': '06', 'level_number': '01'})
         self.config_path.write_text(json.dumps({'examLevel': 'exam-30-01'}))
         self.assertEqual(self.client.get('/exam_api/assigned-variant').json, {'variant': 'f', 'practice': False})
         self.config_path.write_text('{}')
@@ -227,7 +227,7 @@ class PersistenceAndUITests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json, {'label': 'pex23 - 01a'})
         self.config_path.write_text(json.dumps(dict(self.config, challenge='level-06-warmup')))
-        self.assertEqual(self.client.get(self.url + '/badge').json, {'label': 'PRAC - 06A'})
+        self.assertEqual(self.client.get(self.url + '/badge').json, {'label': 'Prac06 - 01A'})
         self.config_path.write_text(json.dumps(self.config))
         pv.launch(self.config, self.home, ['a'], 'second', runtime=self.runtime)
         self.assertEqual(self.client.get(self.url + '/badge').json, {'label': 'pex23 - 01a'})
