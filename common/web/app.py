@@ -637,4 +637,4 @@ if __name__ == '__main__':
     shapass = get_shapass()
     pwn_college_id = get_pwn_college_id() # Get from file instead of form
         
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    app.run(debug=True, host='127.0.0.1', port=5000)
