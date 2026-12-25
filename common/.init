@@ -1459,15 +1459,18 @@ fi
 if [ -f /opt/practice_access.json ]; then
     python3 /challenge/web/practice_access.py --cleanup || exit 1
 fi
+restored_practice_variant=false
 if [ -f /opt/practice_variant_attempt.json ] && { [ ! -f /opt/practice_access.json ] || python3 -c 'import json; s=json.load(open("/opt/practice_access.json")); exit(0 if s.get("allowed") or s.get("admin") else 1)'; }; then
     python3 /challenge/web/practice_variants.py --restore || {
         echo "[i] Requested practice work could not be restored; stopping startup" >> "$STARTUP_LOG"
         exit 1
     }
+    restored_practice_variant=true
 fi
-if jq -e '.debugger_challenge == true' /challenge/.config/level.json >/dev/null 2>&1; then
+if [ "$restored_practice_variant" = true ] && jq -e '.debugger_challenge == true' /challenge/.config/level.json >/dev/null 2>&1; then
+    echo "[i] Restoring canonical debugger source after practice attempt restore" >> "$STARTUP_LOG"
     safe_root_mutation_path "$clevel_work_dir/main.c" || exit 1
-    install -o root -g root -m 0644 /challenge/debugger-source.c "$clevel_work_dir/main.c" || exit 1
+    install -o root -g root -m 0644 /challenge/debugger-source.c "$clevel_work_dir/main.c" >> "$STARTUP_LOG" 2>&1 || exit 1
 fi
 
 # Select the build task before exam cleanup removes /challenge/template.
