@@ -1465,6 +1465,10 @@ if [ -f /opt/practice_variant_attempt.json ] && { [ ! -f /opt/practice_access.js
         exit 1
     }
 fi
+if jq -e '.debugger_challenge == true' /challenge/.config/level.json >/dev/null 2>&1; then
+    safe_root_mutation_path "$clevel_work_dir/main.c" || exit 1
+    install -o root -g root -m 0644 /challenge/debugger-source.c "$clevel_work_dir/main.c" || exit 1
+fi
 
 # Select the build task before exam cleanup removes /challenge/template.
 # Student exams have already removed /challenge/model, and session_monitor may
@@ -1616,6 +1620,10 @@ if [ "$module" != "pretest" ]; then
     }
 
     launch=$(generate_launch "Debug ws /main.bin" "cppdbg" "$builder" "$task_work_dir/main.bin" "$task_work_dir" "/usr/bin/gdb")
+    if jq -e '.debugger_challenge == true' /challenge/.config/level.json >/dev/null 2>&1; then
+        launch=$(generate_launch "Debug protected program" "cppdbg" "" "/challenge/debugger.bin" "$task_work_dir" "/usr/bin/gdb")
+        launch=$(printf '%s\n' "$launch" | jq -c 'del(.preLaunchTask)')
+    fi
 
     # To pretty-print for debugging
     #echo "$launch" | jq '.' >> /challenge/pretty_vscode.json

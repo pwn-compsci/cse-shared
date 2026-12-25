@@ -1,0 +1,99 @@
+#!/usr/bin/exec-suid -- /usr/bin/python3 -I
+"""Record and verify a debugger run without exposing the challenge flag."""
+
+import hashlib
+import hmac
+import json
+import os
+from pathlib import Path
+import sys
+
+
+ROOT = Path("/challenge")
+SOURCE = ROOT / "debugger-source.c"
+BINARY = ROOT / "debugger.bin"
+PROOF = ROOT / "debugger-proof.txt"
+CONFIG = ROOT / ".config" / "level.json"
+FLAG = Path("/flag")
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def signature():
+    config = json.loads(CONFIG.read_text())
+    identity = f"{config['module']}/{config['challenge']}".encode()
+    message = b"cse240-debugger-proof-v1\0" + identity + b"\0"
+    message += digest(SOURCE).encode() + b"\0" + digest(BINARY).encode()
+    return hmac.new(FLAG.read_bytes(), message, hashlib.sha256).hexdigest()
+
+
+def source_path():
+    config = json.loads(CONFIG.read_text())
+    return Path(config["hwdir"]) / config["level"] / "main.c"
+
+
+def debugger_attached(pid):
+    status = Path(f"/proc/{pid}/status").read_text()
+    tracer_line = next((line for line in status.splitlines() if line.startswith("TracerPid:")), "")
+    return bool(tracer_line and int(tracer_line.split()[1]) > 0)
+
+
+def record():
+    parent_pid = os.getppid()
+    parent = os.stat(f"/proc/{parent_pid}/exe")
+    canonical = BINARY.stat()
+    if (parent.st_dev, parent.st_ino) != (canonical.st_dev, canonical.st_ino):
+        print("Proof rejected: run /challenge/debugger.bin in the debugger.")
+        return 1
+    if not debugger_attached(parent_pid):
+        print("Proof rejected: the protected program must be running under a debugger.")
+        return 1
+    value = signature()
+    fd = os.open(PROOF, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
+    with os.fdopen(fd, "w") as output:
+        os.fchmod(output.fileno(), 0o644)
+        output.write(value + "\n")
+    print(f"Proof recorded in {PROOF}: {value}")
+    return 0
+
+
+def check():
+    student_source = source_path()
+    if not student_source.is_file() or student_source.read_bytes() != SOURCE.read_bytes():
+        print("Source changed: restart this challenge to restore main.c.")
+        return 0
+    print("Source unchanged.")
+    if not BINARY.is_file():
+        print("Debugger program missing: restart this challenge.")
+        return 0
+    print("Protected debugger program ready.")
+    if not PROOF.is_file():
+        print("Proof missing: debug /challenge/debugger.bin and reach the final stage.")
+        return 0
+    if not hmac.compare_digest(PROOF.read_text().strip(), signature()):
+        print("Proof invalid: run the protected debugger program again.")
+        return 0
+    print("Debugger proof verified.")
+    return 0
+
+
+def main():
+    if os.geteuid() != 0:
+        print("Debugger proof service needs its installed privileges.")
+        return 1
+    try:
+        if sys.argv[1:] == ["record"]:
+            return record()
+        if sys.argv[1:] == ["check"]:
+            return check()
+    except (OSError, KeyError, ValueError) as error:
+        print(f"Debugger proof unavailable: {error}")
+        return 1
+    print("Usage: debugger_proof record|check")
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
