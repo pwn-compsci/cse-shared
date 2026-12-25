@@ -1,11 +1,13 @@
-#!/usr/bin/exec-suid -- /usr/bin/python3 -I
-"""Record and verify a debugger run without exposing the challenge flag."""
+#!/usr/bin/python3 -I
+"""Client and local proof service for the protected debugger challenges."""
 
 import hashlib
 import hmac
 import json
 import os
 from pathlib import Path
+import socket
+import struct
 import sys
 
 
@@ -13,6 +15,7 @@ ROOT = Path("/challenge")
 SOURCE = ROOT / "debugger-source.c"
 BINARY = ROOT / "debugger.bin"
 PROOF = ROOT / "debugger-proof.txt"
+SOCKET = ROOT / "debugger-proof.sock"
 CONFIG = ROOT / ".config" / "level.json"
 FLAG = Path("/flag")
 
@@ -34,61 +37,90 @@ def source_path():
     return Path(config["hwdir"]) / config["level"] / "main.c"
 
 
-def debugger_attached(pid):
+def status_value(pid, label):
     status = Path(f"/proc/{pid}/status").read_text()
-    tracer_line = next((line for line in status.splitlines() if line.startswith("TracerPid:")), "")
-    return bool(tracer_line and int(tracer_line.split()[1]) > 0)
+    line = next(line for line in status.splitlines() if line.startswith(label + ":"))
+    return int(line.split()[1])
 
 
-def record():
-    parent_pid = os.getppid()
+def record(client_pid):
+    parent_pid = status_value(client_pid, "PPid")
     parent = os.stat(f"/proc/{parent_pid}/exe")
     canonical = BINARY.stat()
     if (parent.st_dev, parent.st_ino) != (canonical.st_dev, canonical.st_ino):
-        print("Proof rejected: run /challenge/debugger.bin in the debugger.")
-        return 1
-    if not debugger_attached(parent_pid):
-        print("Proof rejected: the protected program must be running under a debugger.")
-        return 1
+        return "Proof rejected: run /challenge/debugger.bin in the debugger.\n"
+    if status_value(parent_pid, "TracerPid") == 0:
+        return "Proof rejected: the protected program must be running under a debugger.\n"
     value = signature()
     fd = os.open(PROOF, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
     with os.fdopen(fd, "w") as output:
         os.fchmod(output.fileno(), 0o644)
         output.write(value + "\n")
-    print(f"Proof recorded in {PROOF}: {value}")
-    return 0
+    return f"Proof recorded in {PROOF}: {value}\n"
 
 
 def check():
     student_source = source_path()
     if not student_source.is_file() or student_source.read_bytes() != SOURCE.read_bytes():
-        print("Source changed: restart this challenge to restore main.c.")
-        return 0
-    print("Source unchanged.")
+        return "Source changed: restart this challenge to restore main.c.\n"
+    result = "Source unchanged.\n"
     if not BINARY.is_file():
-        print("Debugger program missing: restart this challenge.")
-        return 0
-    print("Protected debugger program ready.")
+        return result + "Debugger program missing: restart this challenge.\n"
+    result += "Protected debugger program ready.\n"
     if not PROOF.is_file():
-        print("Proof missing: debug /challenge/debugger.bin and reach the final stage.")
-        return 0
+        return result + "Proof missing: debug /challenge/debugger.bin and reach the final stage.\n"
     if not hmac.compare_digest(PROOF.read_text().strip(), signature()):
-        print("Proof invalid: run the protected debugger program again.")
-        return 0
-    print("Debugger proof verified.")
+        return result + "Proof invalid: run the protected debugger program again.\n"
+    return result + "Debugger proof verified.\n"
+
+
+def serve():
+    if os.geteuid() != 0:
+        print("Debugger proof service must start as root.")
+        return 1
+    if SOCKET.exists() or SOCKET.is_symlink():
+        SOCKET.unlink()
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
+        listener.bind(str(SOCKET))
+        os.chown(SOCKET, 0, 0)
+        os.chmod(SOCKET, 0o666)
+        listener.listen(16)
+        print("Debugger proof service ready.", flush=True)
+        while True:
+            connection, _ = listener.accept()
+            with connection:
+                credentials = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+                client_pid, _, _ = struct.unpack("3i", credentials)
+                mode = connection.recv(32).decode("ascii", "replace").strip()
+                try:
+                    if mode == "record":
+                        response = record(client_pid)
+                    elif mode == "check":
+                        response = check()
+                    else:
+                        response = "Unknown debugger proof request.\n"
+                except (OSError, KeyError, ValueError, StopIteration) as error:
+                    response = f"Debugger proof unavailable: {error}\n"
+                connection.sendall(response.encode())
+
+
+def client(mode):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+        connection.settimeout(5)
+        connection.connect(str(SOCKET))
+        connection.sendall(mode.encode())
+        response = connection.recv(8192).decode("utf-8", "replace")
+    print(response, end="")
     return 0
 
 
 def main():
-    if os.geteuid() != 0:
-        print("Debugger proof service needs its installed privileges.")
-        return 1
     try:
-        if sys.argv[1:] == ["record"]:
-            return record()
-        if sys.argv[1:] == ["check"]:
-            return check()
-    except (OSError, KeyError, ValueError) as error:
+        if sys.argv[1:] == ["serve"]:
+            return serve()
+        if sys.argv[1:] in (["record"], ["check"]):
+            return client(sys.argv[1])
+    except OSError as error:
         print(f"Debugger proof unavailable: {error}")
         return 1
     print("Usage: debugger_proof record|check")
