@@ -2211,11 +2211,6 @@ def run_tests(args, system_test_dir, test_dir_provided=False):
                     with open("/flag", "r") as ff:
                         flag = ff.read()
                         print(f"{GREEN}{flag}{RESET_COLOR}")
-                    if getattr(args, "defer_submit", False):
-                        print(f"TESTER_AUTO_SUBMIT_FLAG={flag.strip()}")
-                    elif not getattr(args, "noauth", False):
-                        submit_flag(flag.strip())
-
                     # Send success results to API with actual flag
                     send_test_results(
                         passed_all_tests=True,
@@ -2224,6 +2219,10 @@ def run_tests(args, system_test_dir, test_dir_provided=False):
                         test_failed="",
                         missing_output=""
                     )
+                    if getattr(args, "defer_submit", False):
+                        print(f"TESTER_AUTO_SUBMIT_FLAG={flag.strip()}")
+                    elif not getattr(args, "noauth", False):
+                        submit_flag(flag.strip())
                 else:
                     print("No flag, you are not currently marked as attending a testing session.")
                     print("If you are currently attending a testing session, please ask the proctor for help")
