@@ -1132,10 +1132,14 @@ if os.path.exists(seed_path):
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
-        if os.path.exists(seed_path):
-            os.unlink(seed_path)
     except (OSError, ValueError, KeyError) as error:
         print(f'[i] Tester completion key unavailable: {type(error).__name__}')
+    finally:
+        # Do not leave the private seed in a student-visible failed launch.
+        try:
+            os.unlink(seed_path)
+        except FileNotFoundError:
+            pass
 PY
 fi
 
