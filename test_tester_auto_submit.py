@@ -1,6 +1,8 @@
 import contextlib
 import io
+import os
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -65,6 +67,46 @@ show_results_and_submit
             "STDOUT:\nAll tests passed\nSUBMITTED:pwn.college{test}\nEXIT CODE: 0\n",
         )
         self.assertEqual(result.stderr, "")
+
+    def test_normal_shell_wrapper_defers_submission(self):
+        config = (Path(__file__).parent / "common/.bashrc.config.sh").read_text()
+        functions = "    cse_submit_tester_output() {" + config.split(
+            "    cse_submit_tester_output() {", 1
+        )[1].split("    alias bat=", 1)[0]
+        with tempfile.TemporaryDirectory() as directory:
+            fake_tester = Path(directory) / "tester"
+            fake_tester.write_text(
+                "#!/bin/bash\n"
+                "if [[ $1 == --defer-submit ]]; then\n"
+                "  echo 'Tests passed'\n"
+                "  echo 'TESTER_AUTO_SUBMIT_FLAG=pwn.college{test}'\n"
+                "else\n"
+                "  echo 'Tests passed without auto-submit'\n"
+                "fi\n"
+            )
+            fake_tester.chmod(0o755)
+            fake_dojo = Path(directory) / "dojo"
+            fake_dojo.write_text(
+                "#!/bin/bash\n"
+                "[[ $DOJO_AUTH_TOKEN == student-token ]] || exit 9\n"
+                "printf 'Submitted:%s\\n' \"$2\"\n"
+            )
+            fake_dojo.chmod(0o755)
+            environment = dict(os.environ, PATH=f"{directory}:/usr/bin:/bin",
+                               DOJO_AUTH_TOKEN="student-token", clevel_work_dir=directory)
+            result = subprocess.run(
+                ["bash", "-c", functions + "\ntester"],
+                env=environment, text=True, capture_output=True, check=True,
+            )
+            self.assertEqual(result.stdout, "Tests passed\nSubmitted:pwn.college{test}\n")
+            self.assertNotIn("TESTER_AUTO_SUBMIT_FLAG", result.stdout)
+            self.assertEqual((Path(directory) / "tester.log").read_text(), result.stdout)
+
+            manual = subprocess.run(
+                ["bash", "-c", functions + "\ntester --noauth"],
+                env=environment, text=True, capture_output=True, check=True,
+            )
+            self.assertEqual(manual.stdout, "Tests passed without auto-submit\n")
 
 
 if __name__ == "__main__":

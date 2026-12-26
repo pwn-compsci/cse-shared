@@ -404,8 +404,34 @@ if [ -d $clevel_work_dir ]; then
         fi
         save_compile "$detected_compiler" "$make_command" "$rc" >> /tmp/save_compile.log 2>&1 || true        trim_compile_log        return $rc
     }
+    cse_submit_tester_output() {
+        local line flag
+        while IFS= read -r line || [[ -n "$line" ]]; do
+            case "$line" in
+                TESTER_AUTO_SUBMIT_FLAG=*)
+                    flag="${line#TESTER_AUTO_SUBMIT_FLAG=}"
+                    if [[ "$flag" == pwn.college\{*\} ]]; then
+                        dojo submit "$flag"
+                    else
+                        echo "Automatically submitting... ERROR: invalid flag from tester" >&2
+                    fi
+                    ;;
+                *) printf '%s\n' "$line" ;;
+            esac
+        done
+    }
     tester() {
-        command tester "$@" 2>&1 | tee "$clevel_work_dir/tester.log"
+        local arg auto_submit=true
+        for arg in "$@"; do
+            if [[ "$arg" == --noauth || "$arg" == -n ]]; then
+                auto_submit=false
+            fi
+        done
+        if [[ "$auto_submit" == true ]]; then
+            command tester --defer-submit "$@" 2>&1 | cse_submit_tester_output | tee "$clevel_work_dir/tester.log"
+        else
+            command tester "$@" 2>&1 | tee "$clevel_work_dir/tester.log"
+        fi
         echo "" >> "$clevel_work_dir/.tester_hist.log"
         echo "========================================" >> "$clevel_work_dir/.tester_hist.log"
         echo "Test run: $(date '+%Y-%m-%d %H:%M:%S')" >> "$clevel_work_dir/.tester_hist.log"
