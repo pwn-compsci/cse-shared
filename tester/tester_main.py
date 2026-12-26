@@ -18,6 +18,8 @@ import subprocess
 import sys
 import time
 import hashlib
+import hmac
+import secrets
 import glob
 import base64 
 import filecmp
@@ -397,13 +399,27 @@ def send_test_results(passed_all_tests, test_message, flag_value="", test_failed
         json_data = json.dumps(data).encode('utf-8')
         
         # Create request
+        headers = {'Content-Type': 'application/json',
+                   'User-Agent': 'CSE-Tester/1.0'}
+        if passed_all_tests and isinstance(flag_value, str) and flag_value.startswith('pwn.college{'):
+            try:
+                with open('/challenge/.config/.tester_completion_key', encoding='ascii') as key_file:
+                    receipt_key = bytes.fromhex(key_file.read().strip())
+                if len(receipt_key) != 32:
+                    raise ValueError('invalid receipt key length')
+                timestamp = str(int(time.time()))
+                nonce = secrets.token_hex(16)
+                signed_body = timestamp.encode() + b'\n' + nonce.encode() + b'\n' + json_data
+                headers['X-Tester-Timestamp'] = timestamp
+                headers['X-Tester-Nonce'] = nonce
+                headers['X-Tester-Signature'] = hmac.new(
+                    receipt_key, signed_body, hashlib.sha256).hexdigest()
+            except (OSError, ValueError) as exc:
+                logger.warning('Immediate completion receipt unavailable: %s', type(exc).__name__)
         req = urllib.request.Request(
             'https://api.cse545.com/testresult',
             data=json_data,
-            headers={
-            'Content-Type': 'application/json',
-            'User-Agent': 'CSE-Tester/1.0'
-            },
+            headers=headers,
             method='POST'
         )
         

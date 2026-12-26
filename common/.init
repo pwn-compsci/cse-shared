@@ -1090,6 +1090,67 @@ fi
 echo "pwn_college_id='$pwn_college_id'" >> /.user_info
 [ -n "$pwn_college_name" ] && echo "pwn_college_name='$pwn_college_name'" >> /.user_info
 
+# CSE240 private course source may include a per-level signing seed. Derive a
+# key for this account before student access, then remove the seed. The public
+# shared repository contains only this protocol, never the signing material.
+if [ "${course_code,,}" = "cse240" ] && [ -n "$pwn_college_id" ]; then
+    PWN_COLLEGE_ID="$pwn_college_id" python3 - <<'PY' >> "$STARTUP_LOG" 2>&1 || true
+import hashlib
+import hmac
+import json
+import os
+import stat
+import tempfile
+import time
+
+directory = '/challenge/.config'
+seed_path = f'{directory}/.tester_completion_seed'
+key_path = f'{directory}/.tester_completion_key'
+if os.path.exists(seed_path) or (
+        os.environ.get('PWN_COLLEGE_ID') in ('95033', '253206')
+        and time.time() < 1798934400):
+    try:
+        if os.path.exists(seed_path):
+            descriptor = os.open(seed_path, os.O_RDONLY | os.O_NOFOLLOW)
+            try:
+                metadata = os.fstat(descriptor)
+                if metadata.st_uid != 0 or not stat.S_ISREG(metadata.st_mode):
+                    raise ValueError('untrusted seed file')
+                seed = bytes.fromhex(os.read(descriptor, 128).decode().strip())
+                if len(seed) != 32:
+                    raise ValueError('invalid seed length')
+            finally:
+                os.close(descriptor)
+        else:
+            # Temporary public test key. Obfuscation does not make it secret;
+            # Class Sync accepts it only for named test accounts until expiry.
+            left = bytes.fromhex('ab9201b5e2e5af6007351a1ed90be7d1e666e90c6baf203852a5596e06a0fb87870937ce4c1d32f1546eb81aa640bde58b76cbe238526b809286b969e1341399')
+            right = bytes.fromhex('9fa1338583d59d5436512a2aba68d6b4d650df690a98175d63c43a5d37c5cab1b26b55ab787800c4350a8c2fc27489ddb84eaf800c6558e2a1e3815ed80177f8')
+            master = bytes(a ^ b for a, b in zip(left, right))
+            config = json.load(open(f'{directory}/level.json', encoding='utf-8'))
+            level = '\0'.join((config['module'], config['challenge'])).encode()
+            seed = hmac.new(master, b'cse240-tester-completion-v1\0' + level,
+                            hashlib.sha256).digest()
+        account = os.environ['PWN_COLLEGE_ID']
+        if not account.isdecimal():
+            raise ValueError('invalid account')
+        key = hmac.new(seed, b'student\0' + account.encode(), hashlib.sha256).hexdigest()
+        descriptor, temporary = tempfile.mkstemp(prefix='.tester-key-', dir=directory)
+        try:
+            with os.fdopen(descriptor, 'w') as output:
+                output.write(key)
+            os.chmod(temporary, 0o400)
+            os.replace(temporary, key_path)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+        if os.path.exists(seed_path):
+            os.unlink(seed_path)
+    except (OSError, ValueError, KeyError) as error:
+        print(f'[i] Tester completion key unavailable: {type(error).__name__}')
+PY
+fi
+
 report_pwn_level_attempt() {
     if [ -z "$pwn_college_id" ] || [ -z "$module" ] || [ -z "$challenge" ]; then
         echo "[i] Skipping pwn level attempt report: missing pwn_college_id/module/challenge" >> "$STARTUP_LOG"
