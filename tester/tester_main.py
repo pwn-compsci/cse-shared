@@ -431,6 +431,11 @@ def send_test_results(passed_all_tests, test_message, flag_value="", test_failed
                 logger.info(f"Status code is 200, but API Error: {response_json.get('message', '')} - {response_json.get('error', '')} - Test result not saved ")
             else:
                 logger.info(f"{GREEN}Test results submitted successfully{RESET_COLOR}")
+                if 'X-Tester-Signature' in headers:
+                    if response_json.get('tester_receipt_verified') and response_json.get('completion_recorded'):
+                        print('Class Sync completion recorded.')
+                    else:
+                        print('Class Sync receipt verified, but no mapped CSE240 completion was recorded.')
             return True
             
     except urllib.error.HTTPError as e:
