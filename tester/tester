@@ -52,6 +52,7 @@ def main():
         action="store_true",
         help="Do not automatically submit the flag with dojo submit"
     )
+    parser.add_argument("--defer-submit", action="store_true", help=argparse.SUPPRESS)
 
     args = parser.parse_args()
     test_dir_provided = False 

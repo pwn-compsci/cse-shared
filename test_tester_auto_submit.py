@@ -2,6 +2,7 @@ import contextlib
 import io
 import subprocess
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from tester.tester_main import submit_flag
@@ -38,6 +39,32 @@ class AutoSubmitTests(unittest.TestCase):
                 contextlib.redirect_stdout(output):
             submit_flag("pwn.college{test}")
         self.assertEqual(output.getvalue().strip(), "Automatically submitting... ERROR: dojo")
+
+    def test_exam_wrapper_submits_from_callers_environment(self):
+        script = (Path(__file__).parent / "common/exam_tester.sh").read_text()
+        function = script.split("show_results_and_submit() {", 1)[1].split(
+            "# Check if cserver.py exists", 1
+        )[0]
+        command = """show_results_and_submit() {""" + function + """
+dojo() {
+    [[ "$DOJO_AUTH_TOKEN" == student-token ]] || return 1
+    printf 'SUBMITTED:%s\\n' "$2"
+}
+show_results_and_submit
+"""
+        result = subprocess.run(
+            ["bash", "-c", command],
+            input="STDOUT:\nAll tests passed\nTESTER_AUTO_SUBMIT_FLAG=pwn.college{test}\nEXIT CODE: 0\n",
+            text=True,
+            capture_output=True,
+            env={"DOJO_AUTH_TOKEN": "student-token", "PATH": "/usr/bin:/bin"},
+            check=True,
+        )
+        self.assertEqual(
+            result.stdout,
+            "STDOUT:\nAll tests passed\nSUBMITTED:pwn.college{test}\nEXIT CODE: 0\n",
+        )
+        self.assertEqual(result.stderr, "")
 
 
 if __name__ == "__main__":

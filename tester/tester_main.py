@@ -2211,7 +2211,9 @@ def run_tests(args, system_test_dir, test_dir_provided=False):
                     with open("/flag", "r") as ff:
                         flag = ff.read()
                         print(f"{GREEN}{flag}{RESET_COLOR}")
-                    if not getattr(args, "noauth", False):
+                    if getattr(args, "defer_submit", False):
+                        print(f"TESTER_AUTO_SUBMIT_FLAG={flag.strip()}")
+                    elif not getattr(args, "noauth", False):
                         submit_flag(flag.strip())
 
                     # Send success results to API with actual flag
@@ -2356,6 +2358,7 @@ def main():
     parser.add_argument("--use-current-dir", "-u", action="store_true", help="Use current directory as source_dir and ./system_tests as test_dir (auto-disables user tests)")
     parser.add_argument("-d", action="store_true", help="Shortcut for --disable-user-tests")
     parser.add_argument("--noauth", "-n", action="store_true", help="Do not automatically submit the flag with dojo submit")
+    parser.add_argument("--defer-submit", action="store_true", help=argparse.SUPPRESS)
 
     args = parser.parse_args()
     test_dir_provided = False

@@ -21,7 +21,7 @@ while true; do
 
         if [[ "$command" == "run" ]]; then
             log "[+] Starting the tester script sending results to $RESULT"
-            tester > "$RESULT" 2>&1
+            tester --defer-submit > "$RESULT" 2>&1
             echo "OK" > "$RESP_FIFO"
         else
             echo "ERR" > "$RESP_FIFO"

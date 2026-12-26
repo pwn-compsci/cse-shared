@@ -159,7 +159,7 @@ class CommandServer:
                 return error_msg
             
             process = subprocess.Popen(
-                [tester_cmd],
+                [tester_cmd, "--defer-submit"],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=False,  # Keep as bytes to preserve ANSI encoding
