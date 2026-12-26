@@ -34,6 +34,28 @@ units are marked. Unsupported platform layouts or an existing unpatched service
 cause the helper to refuse activation. Platform updates require a fresh copy
 and browser verification.
 
+## Terminal execution and SSH request history
+
+pwn-cpmate 0.0.55 records VS Code shell execution start/end events, command text,
+working directory, duration, exit status, detection confidence, and correlation
+IDs in `~/.local/share/ultima/terminal-commands.jsonl`. Shell integration must be
+active; missing observations are not evidence of inactivity.
+
+The early `.init` SSH wrapper preserves legacy `c.dat` logging and the original
+entrypoint's `exec` handoff. Image v158 supplies
+`/usr/local/lib/cse240/ssh_command_audit.py`, built from
+`common/bin/ssh_command_audit.py`, to append structured requests to that same JSONL.
+Keep the Docker build-context copy in sync with this canonical source. SSH records
+capture the request, including exact `-c` text and argv, rather than every command
+inside scripts or nested shells. The logger runs as hacker and fails open.
+Existing Bash prompt history continues alongside these records.
+
+class_sync downloads this JSONL with the normal student history archive, next to
+`c.dat` and `terminal-clipboard.jsonl`, and reports requests separately from
+observed command completions. Both the updated image and the updated shared
+`.init` are required for structured SSH request logging; extension collection
+requires the updated extension installed and activated.
+
 ## Exam access and attempt limits
 
 Exam access is enforced by the configured gates at problem launch, exam web

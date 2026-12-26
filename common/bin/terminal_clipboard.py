@@ -74,7 +74,10 @@ ASSET_CONTENTS = {
             data.setData = wrapped;
           }
         } catch (_) {}
-        queueMicrotask(() => {
+        // Native dispatch can run a microtask checkpoint after this capture
+        // listener, BEFORE Monaco's target/bubble listener supplies setData.
+        // Keep the wrapper installed through the entire clipboard dispatch.
+        setTimeout(() => {
           try { if (data?.setData === wrapped) data.setData = originalSetData; } catch (_) {}
           let text = supplied;
           if (text === null) {
@@ -83,7 +86,7 @@ ASSET_CONTENTS = {
           const textOrigin = text !== null ? 'clipboard-event' : selection !== null ? 'dom-selection' : 'unavailable';
           // DOM copy/cut does not confirm that the OS clipboard write succeeded.
           record(event, 'dom', text ?? selection, area, 'attempted', textOrigin, label);
-        });
+        }, 0);
       }
     }, true);
   }

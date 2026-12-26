@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const {browser, route} = JSON.parse(fs.readFileSync(0, 'utf8'));
-const listeners = {}, pending = [], sent = [];
+const listeners = {}, pending = [], tasks = [], sent = [];
 let area = 'editor', selection = '', reads = 0, failWrite = false;
 const clipboard = {
   async readText() { reads++; throw Error('clipboard-read denied'); },
@@ -18,6 +18,7 @@ vm.runInNewContext(browser, {
   document, window: {getSelection: () => ({toString: () => selection})},
   navigator: {clipboard}, URL, crypto: {randomUUID: () => 'session'},
   queueMicrotask: fn => pending.push(fn),
+  setTimeout: fn => tasks.push(fn),
   fetch: async (url, options) => {sent.push(JSON.parse(options.body));}
 });
 function dom(event, text, trusted = true) {
@@ -25,8 +26,11 @@ function dom(event, text, trusted = true) {
   const data = {setData(type, value) {stored = value;}, getData() {return stored;}};
   const original = data.setData;
   listeners[event]({isTrusted: trusted, clipboardData: data});
-  if (text !== null) data.setData('text/plain', text);
+  // A browser may drain microtasks between capture and Monaco's listener.
+  // The observer must still be listening when Monaco writes its payload.
   while (pending.length) pending.shift()();
+  if (text !== null) data.setData('text/plain', text);
+  while (tasks.length) tasks.shift()();
   assert.equal(data.setData, original);
 }
 (async () => {

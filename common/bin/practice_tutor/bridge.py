@@ -1,5 +1,7 @@
 """Practice 30/02 tutor bridge; credentials and identity never come from the browser."""
 import json
+import logging
+import uuid
 from pathlib import Path
 import secrets
 import subprocess
@@ -91,7 +93,7 @@ def register_routes(app, identity, authenticated):
             raise ValueError('Tutor credential scope mismatch')
         return result
 
-    def collect(attempt=None):
+    def collect(attempt=None, requested=None):
         # The web service runs as root. Student-controlled paths and SQLite databases
         # must be read by hacker, never by root. Do not inherit service credentials.
         options = {}
@@ -100,11 +102,23 @@ def register_routes(app, identity, authenticated):
             from tutor_selection import resolve
             options = dict(input=json.dumps(resolve(attempt)), text=True)
             command.append('--practice')
+        if requested is not None:
+            command.extend(['--source-request', json.dumps(requested)])
         result = subprocess.run(command, **options,
             user='hacker', group='hacker', extra_groups=[], cwd='/',
             env={'PATH': '/usr/bin:/bin', 'HOME': '/home/hacker'},
             capture_output=True, timeout=8, check=True)
         return json.loads(result.stdout)
+
+    def selected_variant(data):
+        module = str(target()['module'])
+        if module not in ('pex20', 'pex23', 'pex30') and not module.startswith('mastery-prac-'):
+            return 'a'
+        selected = collect(data.get('attempt'))
+        variant = selected['selection']['key']
+        if data.get('context_key') != variant:
+            raise ValueError('The selected attempt changed')
+        return variant
 
     @app.get('/exam_api/tutor/history')
     def history():
@@ -131,6 +145,36 @@ def register_routes(app, identity, authenticated):
         check()
         return jsonify(collect(request.args.get('attempt'))), 200, {'Cache-Control': 'no-store'}
 
+    @app.post('/exam_api/tutor/progress')
+    def progress():
+        check()
+        if not request.is_json or not request.content_length or request.content_length > 1000:
+            abort(400)
+        data = request.get_json(silent=True)
+        try:
+            rid = str(uuid.UUID(data['request_id']))
+            variant = selected_variant(data)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            abort(400)
+        try:
+            credentials = settings()
+            reply = requests.post('https://api.cse545.com/api/chatbot/progress',
+                json=dict(pwn_college_id=identity(), **{**target(), 'variant':variant}, request_id=rid),
+                headers={'Authorization': 'Bearer ' + credentials['endpoint_key']}, timeout=(5,15))
+            result=reply.json()
+            source_request=result.get('source_request') if isinstance(result,dict) else None
+            if source_request:
+                tool_result=dict(collect(data.get('attempt'), source_request['files']),id=source_request['id'])
+                uploaded=requests.post('https://api.cse545.com/api/chatbot/source',
+                    json=dict(pwn_college_id=identity(),**{**target(), 'variant':variant},request_id=rid,result=tool_result),
+                    headers={'Authorization':'Bearer '+credentials['endpoint_key']},timeout=(5,15))
+                logging.getLogger(__name__).info('aita_source_bridge request=%s tool=%s status=%s',rid,source_request['id'],uploaded.status_code)
+                result.pop('source_request',None)
+            return jsonify(result), reply.status_code, {'Cache-Control':'no-store'}
+        except Exception as error:
+            logging.getLogger(__name__).warning('aita_progress_bridge_failed error_type=%s',type(error).__name__)
+            return jsonify(error='Aita progress is temporarily unavailable.'), 503
+
     @app.post('/exam_api/tutor/messages')
     def message():
         check()
@@ -146,9 +190,11 @@ def register_routes(app, identity, authenticated):
                 return jsonify(error='The selected attempt changed. Reload Aita before sending.'), 409
             payload = dict(pwn_college_id=identity(), **target(),
                            message=data['message'], context=selected,
-                           conversation_id=data.get('conversation_id'))
+                           conversation_id=data.get('conversation_id'), **{'async': True})
             if 'selection' in selected:
                 payload['variant'] = selected['selection']['key']
+            if data.get('request_id'):
+                payload['request_id']=str(uuid.UUID(data['request_id']))
             reply = requests.post('https://api.cse545.com/api/chatbot/messages', json=payload,
                                   headers={'Authorization': 'Bearer ' + credentials['endpoint_key']}, timeout=(5, 60))
             headers = {'Cache-Control':'no-store'}
@@ -157,3 +203,74 @@ def register_routes(app, identity, authenticated):
             return jsonify(reply.json()), reply.status_code, headers
         except Exception:
             return jsonify(error='Tutor unavailable; please try again shortly'), 503
+
+    @app.post('/exam_api/tutor/events')
+    def learning_event():
+        return learning_proxy('events')
+
+    @app.post('/exam_api/tutor/requirement-conflicts')
+    def requirement_conflict():
+        return learning_proxy('requirement-conflicts')
+
+    def learning_proxy(action):
+        check()
+        if not request.is_json or not request.content_length or request.content_length>1800:abort(400)
+        data=request.get_json(silent=True)
+        try:
+            rid=str(uuid.UUID(data['request_id']))
+            payload=dict(pwn_college_id=identity(),**target(),request_id=rid,
+                         variant=selected_variant(data))
+            if action=='events':payload.update(event=data.get('event'),details=data.get('details',{}))
+            credentials=settings()
+            reply=requests.post('https://api.cse545.com/api/chatbot/'+action,json=payload,
+                headers={'Authorization':'Bearer '+credentials['endpoint_key']},timeout=(5,15))
+            return jsonify(reply.json()),reply.status_code,{'Cache-Control':'no-store'}
+        except (ValueError,KeyError,TypeError,AttributeError):abort(400)
+        except Exception:return jsonify(error='Learning tools temporarily unavailable'),503
+
+    @app.post('/exam_api/tutor/source-status')
+    def source_status():
+        check()
+        if not request.is_json or not request.content_length or request.content_length>1000:abort(400)
+        data=request.get_json(silent=True)
+        try:
+            requested=[dict(file=data['file'],start_line=data['line'],end_line=data['line'])]
+            selected_variant(data)
+            item=collect(data.get('attempt'),requested)['files'][0]
+            return jsonify(sha256=item.get('sha256'),error=item.get('error')),200,{'Cache-Control':'no-store'}
+        except (ValueError,KeyError,TypeError):abort(400)
+
+    @app.post('/exam_api/tutor/editor-location')
+    def editor_location():
+        check()
+        if not request.is_json or not request.content_length or request.content_length>1400:abort(400)
+        data=request.get_json(silent=True)
+        try:
+            line=data['line']
+            if type(line) is not int or not 1<=line<=100000:raise ValueError()
+            selected_variant(data)
+            item=collect(data.get('attempt'),[dict(file=data['file'],start_line=line,end_line=line)])['files'][0]
+            if item.get('error') or item.get('sha256')!=data.get('source_hash'):
+                return jsonify(error='Your code changed. Refresh the trace before highlighting it.'),409
+            import os,stat,tempfile
+            directory=Path('/run/aita-navigation')
+            directory.mkdir(mode=0o755,exist_ok=True)
+            info=directory.lstat()
+            if info.st_uid!=0 or not stat.S_ISDIR(info.st_mode) or info.st_mode&0o022:raise ValueError()
+            config=json.loads(CONFIG.read_text())
+            module = str(target()['module'])
+            if module in ('pex20', 'pex23', 'pex30') or module.startswith('mastery-prac-'):
+                from tutor_selection import resolve
+                work = resolve(data.get('attempt'))['workdir']
+            else:
+                work = str(Path(config['hwdir'])/str(config['level']))
+            location=dict(id=str(uuid.uuid4()),file=data['file'],line=line,source_hash=data['source_hash'],
+                work=work,created_at=time.time())
+            fd,name=tempfile.mkstemp(dir=directory,prefix='.location-')
+            try:
+                with os.fdopen(fd,'w') as stream:json.dump(location,stream)
+                os.chmod(name,0o644);os.replace(name,directory/'location.json')
+            finally:
+                if os.path.exists(name):os.unlink(name)
+            return jsonify(status='requested'),200
+        except (ValueError,KeyError,TypeError):abort(400)

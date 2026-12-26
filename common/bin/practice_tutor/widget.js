@@ -10,6 +10,7 @@
   contextLabel.setAttribute('aria-live', 'polite');
   if (location.pathname.includes('/practice-editor/')) return;
   const standalone = document.body.dataset.tutorStandalone === 'true';
+  const requestedTrace=new URL(location.href||base.href).searchParams.get('trace');
   const style = document.createElement('style');
   style.textContent = `
 #practice-tutor-launcher,#practice-tutor-window{font:14px system-ui,sans-serif;box-sizing:border-box;color:#edf2f7;z-index:2147483000}
@@ -22,7 +23,16 @@
 #practice-tutor-window[data-expanded=true]{width:min(900px,calc(100vw - 32px));height:calc(100dvh - 90px);display:flex;flex-direction:column}
 #practice-tutor-window[data-expanded=true] [role=log]{flex:1;min-height:80px;height:auto}
 #practice-tutor-window[data-expanded=true] header,#practice-tutor-window[data-expanded=true] form,#practice-tutor-window[data-expanded=true] .tutor-history-tools,#practice-tutor-window[data-expanded=true] [role=status]{flex-shrink:0}
-#practice-tutor-window[hidden],#practice-tutor-launcher[hidden]{display:none!important}
+#practice-tutor-window .tutor-trace{margin-top:12px;border-top:1px solid #54728e;padding-top:10px}
+#practice-tutor-window .tutor-trace-link{display:inline-block;color:#b9dcff;text-decoration:underline;text-underline-offset:3px;margin:4px 0;cursor:pointer}
+#practice-tutor-window .tutor-trace-link:focus-visible{outline:3px solid #c6e8ff;outline-offset:3px}
+#practice-tutor-window .tutor-trace-source{max-height:200px;overflow:auto;white-space:pre;font-size:12px;background:#0c1824;padding:8px}
+#practice-tutor-window .tutor-trace-current{background:#234d70;outline:1px solid #86bde6}
+#practice-tutor-window .tutor-trace-controls{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#practice-tutor-window .tutor-trace-values{width:100%;border-collapse:collapse;margin:8px 0}
+#practice-tutor-window .tutor-trace-values th,#practice-tutor-window .tutor-trace-values td{border:1px solid #54728e;padding:5px;text-align:left;overflow-wrap:anywhere}
+#practice-tutor-window .tutor-trace-stale{color:#ffcf8b}
+#practice-tutor-window [hidden],#practice-tutor-window[hidden],#practice-tutor-launcher[hidden]{display:none!important}
 #practice-tutor-window header{display:flex;align-items:center;gap:4px;height:28px;margin-bottom:6px;cursor:grab;touch-action:none;user-select:none}
 #practice-tutor-window header:active{cursor:grabbing}
 #practice-tutor-window .tutor-grip{flex:1;color:#7f9bb4;font-size:17px;letter-spacing:3px;padding-left:3px}
@@ -30,6 +40,7 @@
 #practice-tutor-window button,#practice-tutor-window textarea{font:inherit;box-sizing:border-box;border:1px solid #7391ab;border-radius:6px}
 #practice-tutor-window button{background:#214e7b;color:#fff;padding:7px 12px;cursor:pointer}
 #practice-tutor-window button:disabled{opacity:.6;cursor:not-allowed}
+#practice-tutor-window .tutor-trace-next:disabled{background:#45515d;border-color:#677380;color:#c5cbd1}
 #practice-tutor-window button:focus-visible,#practice-tutor-launcher:focus-visible,#practice-tutor-window textarea:focus-visible{outline:3px solid #c6e8ff;outline-offset:3px}
 #practice-tutor-window textarea{display:block;width:100%;min-height:76px;resize:vertical;background:#0f1c2a;color:#fff;padding:10px;margin:8px 0}
 #practice-tutor-window [role=log]{height:34dvh;min-height:130px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;padding:4px 2px}
@@ -64,6 +75,9 @@
 #practice-tutor-window ::-webkit-scrollbar-thumb:hover,#practice-tutor-window::-webkit-scrollbar-thumb:hover{background:#79a9af}
 @media(pointer:coarse){#practice-tutor-window .tutor-icon{width:34px;height:34px}}
 #practice-tutor-window.tutor-standalone{position:static;width:100%;max-height:none;box-shadow:none}
+#practice-tutor-window.tutor-standalone [role=log]{height:calc(100dvh - 240px);min-height:320px}
+#practice-tutor-window .tutor-trace h3{margin:8px 0;font-size:16px}
+#practice-tutor-window .tutor-trace textarea{min-height:44px;height:44px}
 `;
   document.head.append(style);
   const launcher = document.createElement('button');
@@ -202,13 +216,121 @@
     }
     flush();
   }
-  function line(who, text) {
+  const traceStates = new Map();
+  async function learningPost(endpoint, body) {
+    await sessionToken();
+    const response=await fetch(new URL(endpoint,base),{method:'POST',cache:'no-store',keepalive:endpoint==='events',
+      headers:{'Content-Type':'application/json','X-Tutor-Token':token},
+      body:JSON.stringify({...body,...(contextKey ? {attempt,context_key:contextKey} : {})})});
+    const result=await response.json();
+    if (!response.ok) throw Error(result.error || 'Aita’s learning tools are temporarily unavailable.');
+    return result;
+  }
+  function traceEvent(turn,event,details={}) {
+    const trace=turn.learning?.trace;
+    void learningPost('events',{request_id:turn.request_id||turn.id,event,
+      details:{...details,...(trace ? {trace_id:trace.id} : {})}}).catch(()=>{});
+  }
+  function addTrace(bubble,turn) {
+    const learning=turn?.learning, trace=learning?.trace;
+    if (learning?.notifications?.length) {
+      const notice=document.createElement('p');
+      const sent=learning.notifications.some(n=>n.status==='sent');
+      const preview=learning.notifications.every(n=>n.status==='preview_suppressed');
+      const limited=learning.notifications.every(n=>n.status==='rate_limited');
+      notice.textContent=preview ? 'Instructor preview: notification email suppressed.' : limited ? 'This assignment has already reached its daily clarification-email limit. The conflict remains unresolved.' : sent ? 'The requirement conflict was emailed to your instructor.' : 'The requirement conflict is queued for your instructor; email delivery will be retried if needed.';
+      bubble.append(notice);
+    }
+    if (!trace || trace.kind!=='illustrative' || !Array.isArray(trace.steps) || !trace.steps.length) return;
+    let state=traceStates.get(trace.id);
+    if (!state) {state={step:0,open:Boolean(learning.auto_open || trace.id===requestedTrace),stale:false};traceStates.set(trace.id,state);}
+    const section=document.createElement('section');section.className='tutor-trace';section.id='aita-trace-'+trace.id;
+    const offer=document.createElement('a');offer.href='#aita-trace-card-'+trace.id;offer.className='tutor-trace-link';offer.textContent='Walk through this code';
+    const card=document.createElement('div');card.id='aita-trace-card-'+trace.id;card.hidden=!state.open;
+    offer.setAttribute('aria-controls',card.id);
+    offer.title=trace.title+' · '+trace.file+':'+trace.start_line+'–'+trace.end_line;
+    const heading=document.createElement('h3');heading.textContent=trace.title;
+    const caption=document.createElement('p');caption.textContent='Illustrative walkthrough · '+trace.file+' · not a recorded execution';
+    const assumptions=document.createElement('p');assumptions.textContent='Assumed input/state: '+trace.input;
+    const stale=document.createElement('p');stale.className='tutor-trace-stale';stale.hidden=!state.stale;
+    stale.textContent='Your code changed. This walkthrough shows the earlier snapshot; refresh before using editor highlights.';
+    const code=document.createElement('pre');code.className='tutor-trace-source';
+    const sourceLines=String(trace.source).split('\n').map((text,index)=>{
+      const line=document.createElement('div');line.textContent=String(trace.start_line+index).padStart(3)+'  '+text;
+      code.append(line);return line;
+    });
+    const position=document.createElement('p');position.className='tutor-trace-position';
+    const explanation=document.createElement('p');explanation.setAttribute('aria-live','polite');
+    const table=document.createElement('table');table.className='tutor-trace-values';
+    const arrows=document.createElement('p');
+    const controls=document.createElement('div');controls.className='tutor-trace-controls';
+    function button(text,action) {const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=action;controls.append(b);return b;}
+    const previous=button('Previous',()=>move(-1));
+    const next=button('Next step',()=>move(1));next.className='tutor-trace-next';
+    button('Restart',()=>{state.step=0;update();traceEvent(turn,'trace_step',{step:0});});
+    const editor=button('Show in editor',async()=>{
+      try {
+        await learningPost('editor-location',{file:trace.file,line:trace.steps[state.step].line,source_hash:trace.source_hash});
+        traceEvent(turn,'trace_editor',{step:state.step});
+        editorStatus.textContent='Highlight requested in the editor. Switch back to the editor tab to see it.';
+      } catch (error) {editorStatus.textContent=error.message;await checkSource();}
+    });
+    const editorStatus=document.createElement('p');editorStatus.setAttribute('role','status');
+    button('Refresh trace',()=>{
+      traceEvent(turn,'trace_refresh');
+      input.value='Please refresh the walkthrough of '+trace.file+' using my current saved code. Explain its existing behavior step by step.';
+      if (!send.disabled) form.requestSubmit();
+    });
+    button('Close walkthrough',()=>{state.open=false;card.hidden=true;offer.setAttribute('aria-expanded','false');traceEvent(turn,'trace_close',{step:state.step});});
+    const prediction=document.createElement('textarea');prediction.setAttribute('aria-label','Optional prediction for the next step');prediction.placeholder='Optional: predict the next state before revealing it.';prediction.maxLength=500;
+    const feedback=document.createElement('div');feedback.className='tutor-trace-controls';
+    for (const [label,helpful] of [['This helped',true],['Still confusing',false]]) {
+      const b=document.createElement('button');b.type='button';b.textContent=label;
+      b.onclick=()=>{traceEvent(turn,'trace_feedback',{step:state.step,helpful});
+        if (!helpful) {input.value='The walkthrough of '+trace.file+' is still confusing at step '+(state.step+1)+'. Please use a smaller example to explain that step.';input.focus();}
+        feedbackStatus.textContent=helpful ? 'Thanks. This records feedback, not a mastery score.' : 'Thanks. Your follow-up is ready below; add what is confusing and send it.';
+      };feedback.append(b);
+    }
+    const feedbackStatus=document.createElement('p');feedbackStatus.setAttribute('role','status');
+    async function checkSource() {
+      try {
+        const result=await learningPost('source-status',{file:trace.file,line:trace.start_line});
+        const changed=result.sha256!==trace.source_hash;
+        if (changed && !state.stale) traceEvent(turn,'trace_stale',{stale:true});
+        state.stale=changed;stale.hidden=!changed;editor.disabled=changed;
+      } catch (_) {editor.disabled=true;editorStatus.textContent='Could not verify the current source. Try opening the walkthrough again.';}
+    }
+    function update() {
+      const step=trace.steps[state.step];position.textContent='Step '+(state.step+1)+' of '+trace.steps.length+' · line '+step.line;
+      explanation.textContent=step.explanation;
+      sourceLines.forEach((line,index)=>line.setAttribute('class',trace.start_line+index===step.line ? 'tutor-trace-current' : ''));
+      table.replaceChildren();
+      const header=document.createElement('tr');
+      for (const value of ['Variable / reference','Illustrated value']) {const th=document.createElement('th');th.textContent=value;header.append(th);}table.append(header);
+      for (const value of step.values||[]) {const row=document.createElement('tr');for(const text of [value.name,value.value]){const cell=document.createElement('td');cell.textContent=text;row.append(cell);}table.append(row);}
+      arrows.textContent=(step.links||[]).map(link=>link.from+' → '+link.to).join('   |   ');
+      previous.disabled=state.step===0;next.disabled=state.step===trace.steps.length-1;
+      next.textContent=next.disabled ? 'DONE' : 'Next step';
+    }
+    function move(delta) {
+      if (prediction.value.trim()) {traceEvent(turn,'trace_prediction',{step:state.step,prediction_provided:true});prediction.value='';}
+      state.step=Math.max(0,Math.min(trace.steps.length-1,state.step+delta));update();traceEvent(turn,'trace_step',{step:state.step});
+    }
+    offer.setAttribute('aria-expanded',String(state.open));
+    offer.onclick=event=>{event.preventDefault();state.open=!state.open;card.hidden=!state.open;offer.setAttribute('aria-expanded',String(state.open));
+      traceEvent(turn,state.open?'trace_open':'trace_close',{step:state.step});if(state.open)void checkSource();};
+    card.append(heading,caption,assumptions,stale,code,position,explanation,table,arrows,prediction,controls,editorStatus,feedback,feedbackStatus);
+    section.append(offer,card);bubble.append(section);update();
+    if (state.open && !state.logged) {state.logged=true;traceEvent(turn,'trace_open',{step:state.step});void checkSource();}
+  }
+
+  function line(who, text, turn) {
     const bubble = document.createElement('article'); bubble.className = 'tutor-bubble ' + (who === 'You' ? 'tutor-you' : 'tutor-aita');
     const label = document.createElement('strong'); label.textContent = who;
     const paragraph = document.createElement(who === 'You' ? 'p' : 'div');
     if (who === 'You') paragraph.textContent = text;
     else { paragraph.className = 'tutor-markup'; renderMarkup(paragraph, text); }
-    bubble.append(label, paragraph); log.append(bubble);
+    bubble.append(label, paragraph); if (who!=='You') addTrace(bubble,turn); log.append(bubble);
   }
   function render() {
     log.replaceChildren();
@@ -221,7 +343,7 @@
         log.append(separator);
       }
       line('You', turn.message);
-      if (turn.reply) line('Aita', turn.reply);
+      if (turn.reply) line('Aita', turn.reply, turn);
       else line('Aita', turn.status === 'failed' ? 'This question could not be answered. You can try it again.' : 'No saved reply yet. Reload history to check again.');
       previous = time;
     }
@@ -253,7 +375,10 @@
       turns = [...new Map(turns.map(turn => [turn.id, turn])).values()];
       historyReady = true; earlier.hidden = !before; status.textContent = '';
       cooldown(result.retry_after || 0); render();
+      const pending=turns.findLast?.(turn=>turn.status==='pending');
+      if (pending && !sending && !older) void resumePending(pending.id);
       if (older) log.scrollTop = oldScroll + log.scrollHeight - oldHeight; else bottom();
+      if(requestedTrace) document.getElementById('aita-trace-'+requestedTrace)?.scrollIntoView?.({block:'center'});
     } catch (error) { status.textContent = error.message; }
     finally { loading = false; updateSend(); }
   }
@@ -331,6 +456,45 @@
       event.preventDefault(); if (!send.disabled) form.requestSubmit();
     }
   });
+  async function resumePending(rid) {
+    sending=true;updateSend();
+    try {
+      status.textContent='Reconnecting to your saved question…';
+      const result=await awaitReviewedReply({status:202},{request_id:rid,status:'pending',progress:status.textContent});
+      try {window.sessionStorage?.removeItem('aita-pending:'+base.href);}catch(_){}
+      conversation=result.conversation_id;
+      await loadHistory();
+    } catch(error) {status.textContent=error.message;}
+    finally {sending=false;updateSend();}
+  }
+  async function awaitReviewedReply(response, result) {
+    if (result.status==='failed') throw Error(result.error || 'Aita could not finish this saved question. You can retry it.');
+    if (response.status !== 202) return result;
+    const deadline = Date.now() + 210000;
+    let failures = 0;
+    while (Date.now() < deadline) {
+      status.textContent = result.progress || 'Preparing your answer…';
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      const polled = await fetch(endpoint('progress'), {
+        method:'POST', cache:'no-store',
+        headers:{'Content-Type':'application/json', 'X-Tutor-Token':token},
+        body:JSON.stringify({request_id:result.request_id,...(contextKey ? {attempt,context_key:contextKey} : {})})
+      }).catch(() => null);
+      if (!polled || polled.status >= 500) {
+        status.textContent='The connection to Aita was interrupted. Reconnecting to your saved question…';
+        if (++failures < 8) continue;
+        throw Error('Aita is taking longer than expected. Reload the chat to check for a saved answer.');
+      }
+      const update = await polled.json();
+      if (!polled.ok) throw Error(update.error || 'Unable to check Aita’s response.');
+      failures = 0;
+      result = update;
+      if (result.status === 'completed') return result;
+      if (result.status === 'failed') throw Error(result.error || 'Aita could not finish a reviewed answer.');
+    }
+    throw Error('Aita is taking longer than expected. Reload the chat to check for a saved answer.');
+  }
+
   form.onsubmit = async event => {
     event.preventDefault();
     if (send.disabled || !input.value.trim()) return;
@@ -338,14 +502,23 @@
     const message = input.value;
     try {
       await sessionToken(); line('You', message); bottom(); input.value = '';
-      const response = await fetch(new URL('messages', base), {
+      const rid=window.crypto?.randomUUID?.();
+      if (rid) {try {window.sessionStorage?.setItem('aita-pending:'+base.href,rid);}catch(_){}}
+      let response;
+      for(let retryIndex=0;retryIndex<3;retryIndex++) {
+        try {response=await fetch(new URL('messages', base), {
         method:'POST', headers:{'Content-Type':'application/json', 'X-Tutor-Token':token},
-        body:JSON.stringify({message, conversation_id:conversation, ...(contextKey ? {attempt, context_key:contextKey} : {})})
-      });
-      const result = await response.json(); cooldown(result.retry_after || 0);
-      if (!response.ok) { if (response.status === 403) token = null; throw Error(result.error || 'Aita is unavailable. Please try again shortly.'); }
+        body:JSON.stringify({message, conversation_id:conversation,...(contextKey ? {attempt, context_key:contextKey} : {}),...(rid ? {request_id:rid} : {})})
+        });break;} catch(error) {if(!rid || retryIndex===2)throw error;status.textContent='Reconnecting to your saved question…';await new Promise(resolve=>setTimeout(resolve,1000));}
+      }
+      let result = await response.json();
+      if (!response.ok) { cooldown(result.retry_after || 0); if (response.status === 403) token = null; throw Error(result.error || 'Aita is unavailable. Please try again shortly.'); }
+      result = await awaitReviewedReply(response, result);
+      try {window.sessionStorage?.removeItem('aita-pending:'+base.href);}catch(_){}
+      cooldown(result.retry_after || 0);
       conversation = result.conversation_id;
-      line('Aita', result.reply); bottom();
+      status.textContent = '';
+      line('Aita', result.reply, result); bottom();
       await loadHistory();
     } catch (error) {
       await loadHistory(); status.textContent = error.message;

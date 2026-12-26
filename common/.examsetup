@@ -415,7 +415,8 @@ else
     echo "[e] Using clevel_work_dir = $clevel_work_dir for exam base directory" | tee -a $STARTUP_LOG
     practice_mode=$(jq -r '(.practice_exam // false) or (.is_practice_exam // false)' /challenge/.config/level.json)
     if [ "$practice_mode" != true ] && [ "$course_code" != "cse545" ] && { [[ -f $clevel_work_dir/main.c ]] || [[ -f $clevel_work_dir/main.cpp ]] || [[ -f $clevel_work_dir/main.rkt ]] || [[ -f $clevel_work_dir/main.pl ]]; }; then
-        mv "$clevel_work_dir" "${clevel_work_dir}_$timestamp"
+        archive_timestamp=$(date -u '+%Y-%m-%d_%H%M%S_%N')
+        mv -T "$clevel_work_dir" "${clevel_work_dir}_$archive_timestamp" || exit 1
         echo "[e] created backup of old answer attempt" | tee -a $STARTUP_LOG
     fi
 
@@ -432,8 +433,6 @@ else
     chosen_problem="${dirs[RANDOM % ${#dirs[@]}]}"
     echo "[e] Randomly chosen problem: $chosen_problem" >> $STARTUP_LOG
 
-    practice_mode=$(jq -r '(.practice_exam // false) or (.is_practice_exam // false)' /challenge/.config/level.json)
-    if [ "$practice_mode" = true ]; then
     # Admin selections take precedence and are recorded as received problems too.
     exam_problem=""
     if [ "$admin_access" = true ] && [ -f "$course_home/.examproblems.json" ]; then
@@ -445,68 +444,90 @@ else
         fi
     fi
 
+    practice_mode=$(jq -r '(.practice_exam // false) or (.is_practice_exam // false)' /challenge/.config/level.json)
+    if [ "$practice_mode" = true ]; then
         # Select once per startup ID. Do not silently fall back when retry/history fails.
         chosen_problem=$(python3 /challenge/web/practice_variants.py "$course_home" "$exam_problem" "${dirs[@]}") || {
             echo "[e] Practice variant selection failed; refusing to stage a different problem" | tee -a "$STARTUP_LOG"
             exit 1
         }
     else
-    # Add problem override, when last start of exam was within 15 minutes
-    if [ -f "$course_home/.vscode/starts.log" ] && [ ${#dirs[@]} -gt 1 ]; then
-        # Get the module and level from the current environment
-        current_module=$(jq -r '.module // empty' /challenge/.config/level.json)
-        current_level=$(jq -r '.level // empty' /challenge/.config/level.json)
+    # Keep the shell's random selection if persistent tracking is unavailable.
+    # Open every path component without following symlinks before mutating as root.
+    tracked_problem=$(python3 - "$course_home/.vscode/horse.json" /challenge/.config/level.json "$exam_problem" "${dirs[@]}" 2>> "$STARTUP_LOG" <<'HORSE_PY'
+import fcntl
+import json
+import os
+import secrets
+import stat
+import sys
 
-        # Find the most recent entry for this module and level
-        last_entry=$(grep "module=$current_module.*level=$current_level" "$course_home/.vscode/starts.log" | tail -1)
-
-        if [ -n "$last_entry" ]; then
-            # Extract the previous chosen_problem and starttime
-            prev_chosen_problem=$(echo "$last_entry" | sed -n 's/.*chosen_problem=\([^|]*\).*/\1/p')
-            prev_starttime=$(echo "$last_entry" | sed -n 's/.*starttime=\([^|]*\).*/\1/p')
-
-            if [ -n "$prev_starttime" ] && [ -n "$prev_chosen_problem" ]; then
-                # Convert timestamps to seconds since epoch for comparison
-                current_timestamp=$(date +%s)
-                prev_timestamp=$(date -d "$prev_starttime" +%s 2>/dev/null)
-
-                if [ $? -eq 0 ]; then
-                    # Calculate time difference in minutes
-                    time_diff=$(( (current_timestamp - prev_timestamp) / 60 ))
-
-                    # If last start was 15 minutes or less ago, keep the same chosen_problem
-                    if [ $time_diff -le 15 ] && [ -d "/challenge/problems/$prev_chosen_problem" ]; then
-                        chosen_problem="$prev_chosen_problem"
-                        echo "[e] Using previous problem (within 15 min): $chosen_problem (${time_diff}m ago)" | tee -a $STARTUP_LOG
-                    else
-                        # If more than 15 minutes, ensure we don't pick the same problem
-                        if [ "$chosen_problem" = "$prev_chosen_problem" ]; then
-                            # Re-pick a different problem from the available options
-                            available_dirs=($(find /challenge/problems -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | grep -v "^$prev_chosen_problem$"))
-                            if [ ${#available_dirs[@]} -gt 0 ]; then
-                                chosen_problem="${available_dirs[RANDOM % ${#available_dirs[@]}]}"
-                                echo "[e] Previous start was ${time_diff}m ago, selecting different problem: $chosen_problem (was: $prev_chosen_problem)" | tee -a $STARTUP_LOG
-                            else
-                                echo "[e] Previous start was ${time_diff}m ago, but no other problems available, keeping: $chosen_problem" | tee -a $STARTUP_LOG
-                            fi
-                        else
-                            echo "[e] Previous start was ${time_diff}m ago, already selected different problem: $chosen_problem (was: $prev_chosen_problem)" | tee -a $STARTUP_LOG
-                        fi
-                    fi
-                fi
-            fi
-        fi
+try:
+    path, config_path, override, *problems = sys.argv[1:]
+    if os.geteuid() != 0:
+        raise PermissionError("problem history requires root")
+    with open(config_path) as config_file:
+        config = json.load(config_file)
+    key = json.dumps([config.get("module"), config.get("level")], separators=(",", ":"))
+    parent = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for component in os.path.abspath(os.path.dirname(path)).split("/"):
+            if not component:
+                continue
+            try:
+                child = os.open(component, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+            except FileNotFoundError:
+                os.mkdir(component, 0o755, dir_fd=parent)
+                child = os.open(component, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+            os.close(parent)
+            parent = child
+        fd = os.open("horse.json", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=parent)
+    finally:
+        os.close(parent)
+    with os.fdopen(fd, "r+", encoding="utf-8") as history_file:
+        fcntl.flock(history_file, fcntl.LOCK_EX)
+        info = os.fstat(history_file.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError("unsafe problem history file")
+        # Discard untrusted student-owned data before securing the file.
+        trusted = info.st_uid == 0 and not info.st_mode & 0o022
+        os.fchown(history_file.fileno(), 0, 0)
+        os.fchmod(history_file.fileno(), 0o600)
+        try:
+            history = json.load(history_file) if trusted and info.st_size else {}
+        except (ValueError, UnicodeError):
+            history = {}
+        if not isinstance(history, dict):
+            history = {}
+        received = history.get(key, [])
+        if not isinstance(received, list):
+            received = []
+        received = [p for p in problems if p in received]
+        remaining = [p for p in problems if p not in received]
+        if not remaining:
+            received, remaining = [], problems
+        chosen = override or secrets.choice(remaining)
+        if chosen not in received:
+            received.append(chosen)
+        history[key] = received
+        history_file.seek(0)
+        json.dump(history, history_file, sort_keys=True)
+        history_file.truncate()
+        history_file.flush()
+        os.fsync(history_file.fileno())
+    print(chosen)
+except Exception as error:
+    print(f"[e] Problem history unavailable; using random fallback: {error}", file=sys.stderr)
+    sys.exit(1)
+HORSE_PY
+    )
+    if [ $? -eq 0 ] && [ -n "$tracked_problem" ]; then
+        chosen_problem="$tracked_problem"
+        echo "[e] History selected problem: $chosen_problem" >> "$STARTUP_LOG"
     fi
-
-    # for debugging
-    # override random if examLevel is set
-    if [ -f "$course_home/.examproblems.json" ]; then
-        examLevel=$(python3 -c "import json; data=json.load(open('/challenge/.config/level.json')); print(data.get('examLevel', ''))" 2>/dev/null)
-        exam_problem=$(jq -r --arg level "$examLevel" '.[$level] // empty' "$course_home/.examproblems.json")
-        if [ -n "$exam_problem" ]; then
-            chosen_problem="$exam_problem"
-            echo "[e] Overriding chosen_problem from .examproblems.json: $chosen_problem" | tee -a $STARTUP_LOG
-        fi
+    if [ -n "$exam_problem" ]; then
+        chosen_problem="$exam_problem"
+        echo "[e] Overriding chosen_problem from .examproblems.json: $chosen_problem" >> "$STARTUP_LOG"
     fi
 
     fi
@@ -615,6 +636,16 @@ cleanup_non_admin_challenge_artifacts
 echo "[e] creating clevel_work_dir = $clevel_work_dir in .examsetup" | tee -a $STARTUP_LOG
 
 safe_mkdir_p $clevel_work_dir
+# Keep identity beside the source so archives and code snapshots retain it.
+# .dat is intentional: the collector excludes JSON files.
+if [ -n "${chosen_problem:-}" ] && [ "${practice_access_denied:-false}" != true ] && [ ! -d /home/me ]; then
+    attempt_metadata=$(mktemp /tmp/exam-attempt.XXXXXXXX) || exit 1
+    jq -n --arg module "$module" --arg level "$level" --arg variant "$chosen_problem" \
+        --arg startup_id "$(cat "$STARTUP_ID_FILE")" --arg started_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+        '{module:$module,level:$level,variant:$variant,startup_id:$startup_id,started_at:$started_at}' > "$attempt_metadata" || exit 1
+    safe_install_file -o root -g root -m 0644 "$attempt_metadata" "$clevel_work_dir/exam-attempt.dat" || exit 1
+    rm -f "$attempt_metadata"
+fi
 safe_mkdir_p "$clevel_work_dir/Desktop" "$clevel_work_dir/Desktop/Startup" "$clevel_work_dir/.config/autostart" "$clevel_work_dir/.local/share/applications"
 safe_root_mutation_tree "$clevel_work_dir" && safe_chown -R hacker:hacker "$clevel_work_dir/Desktop" "$clevel_work_dir/.config" "$clevel_work_dir/.local" 2>/dev/null || true
 if [ -d /challenge/template ]; then
@@ -833,12 +864,29 @@ else
 fi
 
 # Start nginx with error checking
-if command -v nginx >/dev/null 2>&1; then
-    nohup nginx -c /challenge/web/nginx.conf > /challenge/web/nginx.log 2>&1 &
-    echo "[e] Started nginx" | tee -a $STARTUP_LOG
-else
-    echo "[e] WARNING: nginx not found, skipping" | tee -a $STARTUP_LOG
+report_exam_startup_failure() {
+    local reason="$1"
+    echo "[e] Startup failed: $reason" | tee -a "$STARTUP_LOG"
+    if [ -f /challenge/web/report_startup_failure.py ]; then
+        PWN_COLLEGE_ID="${pwn_college_id:-${active_pwn_college_id:-}}" \
+        MODULE="${module:-}" CHALLENGE="${challenge:-}" \
+        STARTUP_ID="$(cat /tmp/.start 2>/dev/null)" \
+        timeout -k 1 3 python3 /challenge/web/report_startup_failure.py \
+            --stage exam_web --reason "$reason" 2>&1 | tee -a "$STARTUP_LOG" || true
+    fi
+}
+
+if ! command -v nginx >/dev/null 2>&1; then
+    report_exam_startup_failure nginx_missing
+    return 1
 fi
+if ! nginx -t -c /challenge/web/nginx.conf > /challenge/web/nginx.log 2>&1; then
+    report_exam_startup_failure nginx_configuration_invalid
+    return 1
+fi
+
+nohup nginx -c /challenge/web/nginx.conf > /challenge/web/nginx.log 2>&1 &
+echo "[e] Started nginx" | tee -a "$STARTUP_LOG"
 
 echo "[e] Starting flask app" | tee -a $STARTUP_LOG
 nohup python3 /challenge/web/app.py > /var/log/nginx/flask.log 2>&1 &
@@ -849,9 +897,10 @@ echo "[e] $(date '+%Y-%m-%d %H:%M:%S.%3N') waiting for nginx and app server to s
 
 count=0
 max_attempts=10
+exam_web_readiness_deadline=$((SECONDS + 10))
 
-while [ $count -lt $max_attempts ]; do
-    /bin/curl --max-time 1 -fs -w "HTTP Status: %{http_code}\n" localhost:8080/ >> $STARTUP_LOG 2>&1
+while [ $count -lt $max_attempts ] && [ "$SECONDS" -lt "$exam_web_readiness_deadline" ]; do
+    /bin/curl --max-time 1 -fs -o /dev/null -w "HTTP Status: %{http_code}\n" localhost:8080/ >> $STARTUP_LOG 2>&1
     res=$?
     if [ $res -eq 0 ]; then
         echo "[e] $(date '+%Y-%m-%d %H:%M:%S.%3N') Service on port 8080 is ready" | tee -a $STARTUP_LOG
@@ -863,8 +912,9 @@ while [ $count -lt $max_attempts ]; do
     sleep 1
 done
 
-if [ $count -ge $max_attempts ]; then
-    echo "[e] WARNING: Service on port 8080 did not start after $max_attempts attempts" | tee -a $STARTUP_LOG
+if [ "${res:-1}" -ne 0 ]; then
+    report_exam_startup_failure web_readiness_timeout
+    return 1
 else
     echo "[e] $(date '+%Y-%m-%d %H:%M:%S.%3N') nginx and app server should be up" | tee -a $STARTUP_LOG
 

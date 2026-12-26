@@ -666,7 +666,7 @@ function insertBadge() {
   const badgeText = document.createElement("span");
   badgeText.className = "exam-badge-label";
   badgeText.style.cssText = "min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
-  badgeText.textContent = "LEVEL_ID".replace(/^mastery-prac-\d{2}-(?:warmup|rehearsal|extra)(?=\s|$)/i, "PRAC");
+  badgeText.textContent = "LEVEL_ID".replace(/^mastery-(?:practice|prac-\d{2}-(?:warmup|rehearsal|extra))(?=\s|$)/i, "PRAC");
   badge.appendChild(badgeText);
   const variantLabel = document.createElement("span");
   variantLabel.className = "exam-assigned-variant";
