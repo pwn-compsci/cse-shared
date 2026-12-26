@@ -1,5 +1,23 @@
 #!/usr/bin/env bash
 
+# Git does not preserve a root-only read mode. Seal a private level credential
+# before starting any services or student-facing workspace setup.
+if [ -e /challenge/.ring ] || [ -L /challenge/.ring ]; then
+    python3 - <<'PY' || printf '%s\n' '[early-init] Could not seal level ring' >&2
+import os
+import stat
+
+descriptor = os.open('/challenge/.ring', os.O_RDONLY | os.O_NOFOLLOW)
+try:
+    metadata = os.fstat(descriptor)
+    if metadata.st_uid != 0 or not stat.S_ISREG(metadata.st_mode):
+        raise ValueError('untrusted level ring')
+    os.fchmod(descriptor, 0o400)
+finally:
+    os.close(descriptor)
+PY
+fi
+
 # Free home quota before any startup step tries to write there. The C/C++
 # extension regenerates this cache; do not scan its size or wait for a home log.
 # Drop privileges because the cache path is inside a student-controlled home.
