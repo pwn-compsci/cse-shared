@@ -1889,6 +1889,27 @@ def check_if_session_active():
         print(f"Error checking session status: {e}")
         return False
 
+def submit_flag(flag):
+    """Submit a printed flag and report the dojo CLI's final verdict."""
+    try:
+        result = subprocess.run(
+            ["dojo", "submit", flag],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"Automatically submitting... ERROR: {exc}")
+        return
+
+    # The CLI exits 0 for both a new solve and an already solved challenge.
+    output = (result.stdout + "\n" + result.stderr).strip()
+    verdict = output.splitlines()[-1] if output else f"dojo submit exited with code {result.returncode}"
+    status = "SUCCESS" if result.returncode == 0 else "ERROR"
+    print(f"Automatically submitting... {status}: {verdict}")
+
+
 def run_tests(args, system_test_dir, test_dir_provided=False):
 
     show_flag = True
@@ -2169,15 +2190,17 @@ def run_tests(args, system_test_dir, test_dir_provided=False):
                     with open("/flag", "r") as ff:
                         flag = ff.read()
                         print(f"{GREEN}{flag}{RESET_COLOR}")
-                    
-                        # Send success results to API with actual flag
-                        send_test_results(
-                            passed_all_tests=True,
-                            test_message=f"Passed: {total_passes}, Failed: {total_failures}, Not executed: {not_executed}",
-                            flag_value=flag.strip(),
-                            test_failed="",
-                            missing_output=""
-                        )
+                    if not getattr(args, "noauth", False):
+                        submit_flag(flag.strip())
+
+                    # Send success results to API with actual flag
+                    send_test_results(
+                        passed_all_tests=True,
+                        test_message=f"Passed: {total_passes}, Failed: {total_failures}, Not executed: {not_executed}",
+                        flag_value=flag.strip(),
+                        test_failed="",
+                        missing_output=""
+                    )
                 else:
                     print("No flag, you are not currently marked as attending a testing session.")
                     print("If you are currently attending a testing session, please ask the proctor for help")
@@ -2311,6 +2334,7 @@ def main():
     parser.add_argument("--disable-user-tests", action="store_true", help="Disable user tests and prevent flag giving")
     parser.add_argument("--use-current-dir", "-u", action="store_true", help="Use current directory as source_dir and ./system_tests as test_dir (auto-disables user tests)")
     parser.add_argument("-d", action="store_true", help="Shortcut for --disable-user-tests")
+    parser.add_argument("--noauth", "-n", action="store_true", help="Do not automatically submit the flag with dojo submit")
 
     args = parser.parse_args()
     test_dir_provided = False

@@ -47,6 +47,11 @@ def main():
         action="store_true", 
         help="Shortcut for --disable-user-tests"
     )
+    parser.add_argument(
+        "--noauth", "-n",
+        action="store_true",
+        help="Do not automatically submit the flag with dojo submit"
+    )
 
     args = parser.parse_args()
     test_dir_provided = False 
