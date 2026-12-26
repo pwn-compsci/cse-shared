@@ -1094,31 +1094,44 @@ fi
 echo "pwn_college_id='$pwn_college_id'" >> /.user_info
 [ -n "$pwn_college_name" ] && echo "pwn_college_name='$pwn_college_name'" >> /.user_info
 
-# A private CSE240 challenge overlay may include a per-level signing seed.
-# Derive a key for this account before student access, then remove the seed.
+# A private CSE240 level may include a signing master in /challenge/.ring.
+# Derive this student's challenge key before student access, then remove it.
 if [ "${course_code,,}" = "cse240" ] && [ -n "$pwn_college_id" ]; then
     PWN_COLLEGE_ID="$pwn_college_id" python3 - <<'PY' >> "$STARTUP_LOG" 2>&1 || true
 import hashlib
 import hmac
+import json
 import os
+import re
 import stat
 import tempfile
 
 directory = '/challenge/.config'
-seed_path = f'{directory}/.tester_completion_seed'
+master_path = '/challenge/.ring'
 key_path = f'{directory}/.tester_completion_key'
-if os.path.exists(seed_path):
+if os.path.lexists(master_path):
     try:
-        descriptor = os.open(seed_path, os.O_RDONLY | os.O_NOFOLLOW)
+        descriptor = os.open(master_path, os.O_RDONLY | os.O_NOFOLLOW)
         try:
             metadata = os.fstat(descriptor)
             if metadata.st_uid != 0 or not stat.S_ISREG(metadata.st_mode):
-                raise ValueError('untrusted seed file')
-            seed = bytes.fromhex(os.read(descriptor, 128).decode().strip())
-            if len(seed) != 32:
-                raise ValueError('invalid seed length')
+                raise ValueError('untrusted master file')
+            os.fchmod(descriptor, 0o400)
+            master = os.read(descriptor, 128).decode('ascii').strip()
+            if not re.fullmatch(r'[0-9a-f]{64}', master):
+                raise ValueError('invalid master format')
         finally:
             os.close(descriptor)
+        with open(f'{directory}/level.json', encoding='utf-8') as input_file:
+            config = json.load(input_file)
+        module, challenge = config['module'], config['challenge']
+        if not (isinstance(module, str) and isinstance(challenge, str)
+                and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', module)
+                and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', challenge)):
+            raise ValueError('invalid challenge identity')
+        level = '\0'.join((module, challenge)).encode()
+        seed = hmac.new(master.encode(), b'cse240-tester-completion-v1\0' + level,
+                        hashlib.sha256).digest()
         account = os.environ['PWN_COLLEGE_ID']
         if not account.isdecimal():
             raise ValueError('invalid account')
@@ -1135,9 +1148,9 @@ if os.path.exists(seed_path):
     except (OSError, ValueError, KeyError) as error:
         print(f'[i] Tester completion key unavailable: {type(error).__name__}')
     finally:
-        # Do not leave the private seed in a student-visible failed launch.
+        # Do not leave the private master in a student-visible failed launch.
         try:
-            os.unlink(seed_path)
+            os.unlink(master_path)
         except FileNotFoundError:
             pass
 PY
