@@ -14,6 +14,9 @@ else
 fi
 
 echo "[c] Attempting to start code-server..." >> $STARTUP_LOG
+if [ -z "${DOJO_AUTH_TOKEN:-}" ]; then
+    echo "[c] WARNING: DOJO_AUTH_TOKEN is missing before landrun" >> "$STARTUP_LOG"
+fi
 
 root_mutation_log() {
   local message="$1"
@@ -272,7 +275,7 @@ while [ $attempts -lt $max_attempts ]; do
   
   cmd=$(printf "
     /run/dojo/bin/landrun 
-      --best-effort --add-exec --unrestricted-network -env PATH --env HOME 
+      --best-effort --add-exec --unrestricted-network -env PATH --env HOME --env DOJO_AUTH_TOKEN --env DOJO_HOST
       --rox /bin,/lib,/nix,/lib64,/opt,/sys,/usr,/sbin,/etc
       --rwx /proc
       --rox /.admin_access

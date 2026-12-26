@@ -69,7 +69,7 @@ fi
 echo "[t] Starting up terminal service" 
 cmd=$(printf "
     /usr/local/bin/landrun  
-  --best-effort --add-exec --unrestricted-network -env PATH --env HOME=\"$clevel_work_dir\" --env MANPATH=/run/dojo/share/man:/usr/share/man
+  --best-effort --add-exec --unrestricted-network -env PATH --env HOME=\"$clevel_work_dir\" --env DOJO_AUTH_TOKEN --env DOJO_HOST --env MANPATH=/run/dojo/share/man:/usr/share/man
   --rox /bin,/lib,/run,/nix,/challenge,/lib64,/opt,/sys,/usr,/sbin,/etc 
   --rox /usr/bin/exec-suid,/usr/bin/python3,/usr/lib,/usr/sbin
   --ro /etc,/proc,/sys,/lib,/lib64 

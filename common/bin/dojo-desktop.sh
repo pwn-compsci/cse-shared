@@ -141,7 +141,7 @@ fi
 echo "[d] starting up xfce4" 
 cmd=$(printf "
     /usr/local/bin/landrun  
-  --best-effort --add-exec --unrestricted-network -env PATH --env HOME=\"$clevel_work_dir\" --env DISPLAY -env XDG_DATA_DIRS --env XDG_CONFIG_DIRS
+  --best-effort --add-exec --unrestricted-network -env PATH --env HOME=\"$clevel_work_dir\" --env DOJO_AUTH_TOKEN --env DOJO_HOST --env DISPLAY -env XDG_DATA_DIRS --env XDG_CONFIG_DIRS
   --env MANPATH=/run/dojo/share/man:/usr/share/man
   --rox /bin,/lib,/run,/nix,/challenge,/lib64,/opt,/sys,/usr,/sbin,/etc 
   --rox /usr/bin/exec-suid,/usr/bin/python3,/usr/lib,/usr/sbin
