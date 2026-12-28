@@ -2013,7 +2013,8 @@ def run_tests(args, system_test_dir, test_dir_provided=False):
             ready, message = check_ready(source_dir, level_config)
             if not ready:
                 print(f"{RED}{message}{RESET_COLOR}")
-                print("Run selftest to check your user_tests against your program.")
+                print("Before tester can run, selftest must pass on your current code and user_tests.")
+                print("If tester already ran, fix your code or add or improve a case, then run selftest again.")
                 send_test_results(passed_all_tests=False,
                                   test_message="Local tests required before tester",
                                   flag_value="")

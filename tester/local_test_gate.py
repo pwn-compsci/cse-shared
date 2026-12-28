@@ -173,5 +173,5 @@ def run_local_tests(source_dir, level_config):
     state.update(challenge=level_config.get("challenge"), digest=after,
                  local_pass_for=state.get("tester_attempts", 0))
     write_state(state)
-    print(f"Local tests: {passes}/{len(cases)} passed. Ready for tester.")
+    print(f"Local tests: {passes}/{len(cases)} passed. Ready for one tester run.")
     return 0
