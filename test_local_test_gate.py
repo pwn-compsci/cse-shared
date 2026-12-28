@@ -1,4 +1,8 @@
 import json
+import contextlib
+import io
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -61,6 +65,73 @@ class LocalTestGateTests(unittest.TestCase):
             (root / "linked.c").symlink_to(root / "main.c")
             with self.assertRaisesRegex(ValueError, "linked"):
                 local_test_gate.snapshot_digest(root, [case])
+
+    def test_fixture_change_invalidates_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "main.cpp").write_text("int main() { return 0; }\n")
+            fixture = root / "sample.dat"
+            fixture.write_text("first\n")
+            first = local_test_gate.snapshot_digest(root, [])
+            fixture.write_text("second\n")
+            self.assertNotEqual(first, local_test_gate.snapshot_digest(root, []))
+
+    def test_cpp_lab_requires_a_case_and_builds_with_gpp(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "main.cpp").write_text("int main() { return 0; }\n")
+            tests = root / "user_tests"
+            tests.mkdir()
+            config = {"challenge": "lab-09", "requiredUserTests": [], "localTestMinCases": 1}
+            state = root / "state.json"
+            output = io.StringIO()
+            with patch.object(local_test_gate, "STATE_FILE", state), \
+                 patch.dict(sys.modules, {"tester_main": tester_main}), \
+                 contextlib.redirect_stdout(output):
+                self.assertEqual(local_test_gate.run_local_tests(root, config), 1)
+            self.assertIn("Create at least 1 JSON", output.getvalue())
+            (tests / "own.json").write_text(json.dumps({"input": ["7"], "output": ["Double: 14"]}))
+
+            def build(command, **_kwargs):
+                (root / "main.bin").write_text("built")
+                return subprocess.CompletedProcess(command, 0, "", "")
+
+            with patch.object(local_test_gate, "STATE_FILE", state), \
+                 patch.dict(sys.modules, {"tester_main": tester_main}), \
+                 patch.object(local_test_gate.subprocess, "run", side_effect=build) as run, \
+                 patch.object(tester_main, "run_test", return_value=True):
+                self.assertEqual(local_test_gate.run_local_tests(root, config), 0)
+                self.assertTrue(local_test_gate.check_ready(root, config)[0])
+            self.assertEqual(run.call_args.args[0][0], "/usr/bin/g++")
+
+    def test_mud_uses_make_and_requires_distinct_cases(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "main.c").write_text("int main(void) { return 0; }\n")
+            (root / "Makefile").write_text("all: main.bin\n")
+            tests = root / "user_tests"
+            tests.mkdir()
+            case = {"input": ["q"], "output": ["roomMaxId=359"]}
+            (tests / "one.json").write_text(json.dumps(case))
+            (tests / "two.json").write_text(json.dumps(case))
+            config = {"challenge": "p02-level-02", "requiredUserTests": [], "localTestMinCases": 2}
+            output = io.StringIO()
+            with patch.dict(sys.modules, {"tester_main": tester_main}), contextlib.redirect_stdout(output):
+                self.assertEqual(local_test_gate.run_local_tests(root, config), 1)
+            self.assertIn("different input", output.getvalue())
+            (tests / "two.json").write_text(json.dumps({"input": ["quit"], "output": ["roomMaxId=359"]}))
+
+            def build(command, **_kwargs):
+                if command == ["make"]:
+                    (root / "main.bin").write_text("built")
+                return subprocess.CompletedProcess(command, 0, "", "")
+
+            with patch.object(local_test_gate, "STATE_FILE", root / "state.json"), \
+                 patch.dict(sys.modules, {"tester_main": tester_main}), \
+                 patch.object(local_test_gate.subprocess, "run", side_effect=build) as run, \
+                 patch.object(tester_main, "run_test", return_value=True):
+                self.assertEqual(local_test_gate.run_local_tests(root, config), 0)
+            self.assertEqual([call.args[0] for call in run.call_args_list], [["make", "clean"], ["make"]])
 
 
 if __name__ == "__main__":

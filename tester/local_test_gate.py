@@ -1,4 +1,4 @@
-"""Horse Latin pilot: run student cases locally before an official tester run."""
+"""Run student cases locally before an official tester run."""
 
 import hashlib
 import json
@@ -10,6 +10,7 @@ import tempfile
 
 STATE_FILE = Path("/challenge/.config/.local_test_gate.json")
 SOURCE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp"}
+FIXTURE_SUFFIXES = {".txt", ".dat"}
 ALLOWED_CASE_KEYS = {
     "args", "input", "output", "unexpectedOutput", "output_type", "returnCode",
     "type", "name", "description", "nameOfModelGoodTest",
@@ -32,7 +33,7 @@ def snapshot_digest(source_dir, cases):
     source_dir = Path(source_dir)
     paths = sorted(
         path for path in source_dir.rglob("*")
-        if path.name == "Makefile" or path.suffix in SOURCE_SUFFIXES
+        if path.name == "Makefile" or path.suffix in SOURCE_SUFFIXES | FIXTURE_SUFFIXES
     ) + sorted(cases)
     if not paths:
         raise ValueError("No C/C++ source files found")
@@ -113,6 +114,7 @@ def validate_case(path):
             raise ValueError(f"{path.name}: {field} must contain text values")
     if case.get("returnCode", 0) != 0:
         raise ValueError(f"{path.name}: local tests currently expect a normal exit")
+    return case
 
 
 def run_local_tests(source_dir, level_config):
@@ -122,29 +124,52 @@ def run_local_tests(source_dir, level_config):
     cases = case_paths(source_dir, level_config)
     required = [Path(name.replace("<hwdir>", str(source_dir) + "/"))
                 for name in level_config.get("requiredUserTests", [])]
-    if not required or not validate_user_test_files([str(path) for path in required]):
+    if required and not validate_user_test_files([str(path) for path in required]):
+        return 1
+    minimum = level_config.get("localTestMinCases", len(required))
+    if len(cases) < minimum:
+        print(f"Create at least {minimum} JSON test case(s) in user_tests before running selftest.")
         return 1
     if len(cases) > 50:
         print("Keep at most 50 local test cases in user_tests.")
         return 1
     try:
-        for path in cases:
-            validate_case(path)
+        case_data = [validate_case(path) for path in cases]
+        inputs = [(tuple(case.get("args", [])), json.dumps(case.get("input", [])))
+                  for case in case_data]
+        if len(inputs) != len(set(inputs)):
+            raise ValueError("Give each local test a different input or command-line argument")
         before = snapshot_digest(source_dir, cases)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"Local test setup: {exc}")
         return 1
     print(f"Running {len(cases)} local test case(s) against your code.")
-    # Use the same basic GCC flags as the tester, but keep local build failures
-    # out of the official tester result channel.
-    build = subprocess.run(
-        ["/usr/bin/gcc", "-std=c11", "-O0", "-Wall", "-Wextra", "-Werror", "-g",
-         "main.c", "-o", "main.bin"],
-        cwd=source_dir, capture_output=True, text=True, preexec_fn=demote,
-    )
+    source_dir = Path(source_dir)
+    if (source_dir / "Makefile").is_file():
+        clean = subprocess.run(["make", "clean"], cwd=source_dir, capture_output=True,
+                               text=True, preexec_fn=demote)
+        if clean.returncode:
+            print(clean.stdout + clean.stderr)
+            print("Build cleanup failed. Fix the Makefile and rerun selftest.")
+            return 1
+        build_command = ["make"]
+    elif (source_dir / "main.cpp").is_file():
+        build_command = ["/usr/bin/g++", "-O0", "-Wall", "-Werror", "-g", "main.cpp", "-o", "main.bin"]
+    elif (source_dir / "main.c").is_file():
+        flags = (["-std=c11", "-O0", "-Wall", "-Wextra", "-Werror", "-g"]
+                 if level_config.get("strictC11Defaults") else ["-O0", "-Wall", "-Werror", "-g"])
+        build_command = ["/usr/bin/gcc", *flags, "main.c", "-o", "main.bin"]
+    else:
+        print("Place main.c or main.cpp in your level directory before running selftest.")
+        return 1
+    build = subprocess.run(build_command, cwd=source_dir, capture_output=True,
+                           text=True, preexec_fn=demote)
     if build.returncode:
         print(build.stdout + build.stderr)
         print("Build failed. Fix the compiler errors and rerun selftest.")
+        return 1
+    if not (source_dir / "main.bin").is_file():
+        print("Build did not create main.bin. Fix the Makefile and rerun selftest.")
         return 1
     executable = str(Path(source_dir) / "main.bin")
     passes = 0
