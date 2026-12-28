@@ -5,9 +5,24 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tester import local_test_gate
+from tester import tester_main
 
 
 class LocalTestGateTests(unittest.TestCase):
+    def test_official_compiler_uses_strict_c11_flags_for_pilot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "main.c").write_text("int main(void) { return 0; }\n")
+            config = root / "level.json"
+            config.write_text('{"strictC11Defaults": true}')
+            with patch.object(tester_main, "LEVEL_CONFIG_FP", str(config)), \
+                 patch.object(tester_main, "ED_ENV", True), \
+                 patch.object(tester_main.subprocess, "run") as run:
+                self.assertTrue(tester_main.compile_program(str(root)))
+            command = run.call_args.args[0]
+            for flag in ("-std=c11", "-Wall", "-Wextra", "-Werror", "-g"):
+                self.assertIn(flag, command)
+
     def test_one_local_pass_allows_one_tester_attempt_for_exact_revision(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -138,7 +138,8 @@ def run_local_tests(source_dir, level_config):
     # Use the same basic GCC flags as the tester, but keep local build failures
     # out of the official tester result channel.
     build = subprocess.run(
-        ["/usr/bin/gcc", "-O0", "-Wall", "-Werror", "-g", "main.c", "-o", "main.bin"],
+        ["/usr/bin/gcc", "-std=c11", "-O0", "-Wall", "-Wextra", "-Werror", "-g",
+         "main.c", "-o", "main.bin"],
         cwd=source_dir, capture_output=True, text=True, preexec_fn=demote,
     )
     if build.returncode:

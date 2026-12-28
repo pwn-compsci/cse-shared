@@ -1,0 +1,3 @@
+#!/bin/sh
+# Course defaults for C11 levels. Keep the command students type as `gcc`.
+exec /usr/bin/gcc -std=c11 -O0 -Wall -Wextra -Werror -g -fdiagnostics-color=always "$@"

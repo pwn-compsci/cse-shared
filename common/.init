@@ -774,9 +774,14 @@ fi
 
 echo "[i] Generating symbolic links for common compilers and tools" | tee -a $STARTUP_LOG
 
-ln -s /usr/bin/{cpp,cc,c++,ld,gcc,as,gdb,g++,make} /challenge/bin >> $STARTUP_LOG 2>&1
+compiler_links_ok=true
+for compiler_tool in cpp cc c++ ld gcc as gdb g++ make; do
+    if [ ! -e "/challenge/bin/$compiler_tool" ] && [ ! -L "/challenge/bin/$compiler_tool" ]; then
+        ln -s "/usr/bin/$compiler_tool" "/challenge/bin/$compiler_tool" >> "$STARTUP_LOG" 2>&1 || compiler_links_ok=false
+    fi
+done
 
-if [ $? -eq 0 ]; then
+if [ "$compiler_links_ok" = true ]; then
     echo "[i] Symbolic links created successfully" | tee -a $STARTUP_LOG
 else
     echo "[i] Failed to create symbolic links" | tee -a $STARTUP_LOG

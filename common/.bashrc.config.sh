@@ -143,6 +143,12 @@ if [ -d $clevel_work_dir ]; then
         if [ "$limited_gcc_flags" != "true" ]; then
             strict_flags="-Wall -Werror"
         fi
+
+        # Horse Latin's gcc executable supplies the complete C11 warning policy.
+        if jq -e '.strictC11Defaults == true' /challenge/.config/level.json >/dev/null 2>&1; then
+            base_flags=""
+            strict_flags=""
+        fi
         
         if [ "$codecoverage" -gt 0 ]; then
             profile_flags="--coverage"

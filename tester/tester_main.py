@@ -488,7 +488,12 @@ def compile_program(source_dir, other_compile_args=[], alt_target_name=""):
         source_path = os.path.join(source_dir, source_file)
 
         if source_file.endswith(".c"):
-            compile_command = ["/usr/bin/gcc", source_path, "-O0", "-Wall", "-Werror", "-g", "-o", output_path]
+            c_flags = ["-O0", "-Wall", "-Werror", "-g"]
+            if os.path.exists(LEVEL_CONFIG_FP):
+                with open(LEVEL_CONFIG_FP, encoding="utf-8") as stream:
+                    if json.load(stream).get("strictC11Defaults"):
+                        c_flags = ["-std=c11", "-O0", "-Wall", "-Wextra", "-Werror", "-g"]
+            compile_command = ["/usr/bin/gcc", source_path, *c_flags, "-o", output_path]
         elif source_file.endswith(".cpp"):
             compile_command = ["/usr/bin/g++", source_path, "-O0", "-Wall", "-Werror","-g", "-o", output_path]
         elif source_file.endswith(".java"):
