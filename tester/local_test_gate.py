@@ -192,7 +192,7 @@ def run_local_tests(source_dir, level_config):
     if state.get("challenge") != level_config.get("challenge"):
         state = {}
     if state.get("tester_attempts", 0) and state.get("last_tester_digest") == after:
-        print("Your code and test cases have not changed since the last tester run.")
+        print("Your code, test cases, and input files have not changed since the last tester run.")
         print("Fix your code or add a different local case, then rerun selftest.")
         return 1
     state.update(challenge=level_config.get("challenge"), digest=after,

@@ -2001,16 +2001,6 @@ def run_tests(args, system_test_dir, test_dir_provided=False):
         # Add log handler for work directory so tester.log is available for file_sync
         add_workdir_log_handler(source_dir)
 
-        if level_config.get("requireUsersMain", False):
-            if not verify_users_main(source_dir):
-                save_results(source_dir, -1,-1, initial_files, module_id, level_id, "No main.bin found")
-                send_test_results(
-                    passed_all_tests=False,
-                    test_message="No main.bin found - file does not exist or is not compiled",
-                    flag_value=""
-                )
-                sys.exit(123)
-
         if level_config.get("localTestGate") and source_dir != "/challenge/model":
             from local_test_gate import check_ready
             ready, message = check_ready(source_dir, level_config)
@@ -2022,6 +2012,16 @@ def run_tests(args, system_test_dir, test_dir_provided=False):
                                   test_message="Local tests required before tester",
                                   flag_value="")
                 sys.exit(193)
+
+        if level_config.get("requireUsersMain", False):
+            if not verify_users_main(source_dir):
+                save_results(source_dir, -1,-1, initial_files, module_id, level_id, "No main.bin found")
+                send_test_results(
+                    passed_all_tests=False,
+                    test_message="No main.bin found - file does not exist or is not compiled",
+                    flag_value=""
+                )
+                sys.exit(123)
 
         if checkForExecution:
             if not check_for_execution(source_dir):
