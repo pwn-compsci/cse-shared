@@ -2003,6 +2003,17 @@ def run_tests(args, system_test_dir, test_dir_provided=False):
                 )
                 sys.exit(123)
 
+        if level_config.get("localTestGate") and source_dir != "/challenge/model":
+            from local_test_gate import check_ready
+            ready, message = check_ready(source_dir, level_config)
+            if not ready:
+                print(f"{RED}{message}{RESET_COLOR}")
+                print("Run selftest to check your user_tests against your program.")
+                send_test_results(passed_all_tests=False,
+                                  test_message="Local tests required before tester",
+                                  flag_value="")
+                sys.exit(193)
+
         if checkForExecution:
             if not check_for_execution(source_dir):
                 save_results(source_dir, -1,-1, initial_files, module_id, level_id, "No execution done between calls")
@@ -2101,6 +2112,13 @@ def run_tests(args, system_test_dir, test_dir_provided=False):
         compile_success = True
 
 
+
+    if level_config is not None and level_config.get("localTestGate") and source_dir != "/challenge/model":
+        from local_test_gate import consume_pass
+        ready, message = consume_pass(source_dir, level_config)
+        if not ready:
+            print(f"{RED}{message}{RESET_COLOR}")
+            sys.exit(193)
 
     if level_config is not None:
         # Check if user tests are disabled via command line

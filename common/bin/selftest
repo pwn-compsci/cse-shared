@@ -1,0 +1,3 @@
+#!/bin/sh
+# Run student-authored cases without calling the official system tests.
+exec /challenge/tester --selftest "$@"

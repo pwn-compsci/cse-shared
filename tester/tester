@@ -37,6 +37,7 @@ def main():
         action="store_true", 
         help="Disable user tests and prevent flag giving"
     )
+    parser.add_argument("--selftest", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument(
         "--use-current-dir", "-u",
         action="store_true", 
@@ -56,6 +57,21 @@ def main():
 
     args = parser.parse_args()
     test_dir_provided = False 
+
+    if args.selftest:
+        from local_test_gate import run_local_tests
+        config_path = "/challenge/.config/level.json"
+        if not os.path.isfile(config_path):
+            print("This challenge has no local test configuration.")
+            sys.exit(2)
+        import json
+        with open(config_path, encoding="utf-8") as stream:
+            level_config = json.load(stream)
+        if not level_config.get("localTestGate"):
+            print("Local testing is not enabled for this level yet.")
+            sys.exit(2)
+        source_dir = os.path.join(level_config["hwdir"], level_config.get("level", "01"))
+        sys.exit(run_local_tests(source_dir, level_config))
     
     # Handle -d shortcut for disable user tests
     if args.d:
