@@ -20,6 +20,7 @@ import time
 import hashlib
 import hmac
 import secrets
+import signal
 import glob
 import base64 
 import filecmp
@@ -991,15 +992,16 @@ def failed_test_message(target_path, args, input_data, test_name, test_descripti
         else:
             print(f"\tProgram Input    : {repr(input_data)}")
             if output_type == "regex":
-                if len(expected_output) > 0:
+                if expected_output:
                     print(f"\tRun Test yourself:{BLUE} printf {repr(input_data)} | {' '.join([local_path])} {' '.join(formmated_args)} {RESET_COLOR}\n\t\tLook for the missing output.")
             else:
                 if target_path.endswith("main.bin"):
                     print(f"\tRun Test yourself:{BLUE} printf {repr(input_data)} | {' '.join([local_path])} {' '.join(formmated_args)}{RESET_COLOR}")
                 
-        print("\t                   If getting a segmentation fault try removing or simplyfying the 'printf ...' statement.")
-        print("\t                   When you run the command above, the output needs to include the expected output below.")
-        print("\t                   Remember that `.*` is a wildcard that matches any character zero or more times and `\\s*` matches any space zero or more times.")
+        if expected_output and not hidden_test:
+            print("\t                   Compare your output with the expected output below.")
+        if output_type == "regex":
+            print("\t                   In expected output, `.*` matches any characters and `\\s*` matches any spaces.")
 
     if expected_output is not None:
         if hidden_test and not os.path.exists("/home/me"):
@@ -1162,9 +1164,7 @@ def run_target_program(test, working_directory, target_path, args, input_data, m
             print("The execution of modelGood.bin took too long ")
             print("Try again if it occurrs again, please contact support via Discord")
         else:
-            print("Usually, a timeout indicates a problem with the program failing to exit on receipt of an exit command. ")
-            print(f"Verify that your program is exiting correctly and that the test case '{test}' is entering the exit command")
-            print("Another issue that can cause this behavior is when the program fails to clear the buffer (check user inputs)")
+            print("Your program did not finish within the test time limit. Check for a loop that never ends or input still being read after EOF.")
             formmated_args = []
             for param in args:
                 if target_path.endswith("gdb") and param == "-batch":
@@ -1248,7 +1248,7 @@ def run_target_program(test, working_directory, target_path, args, input_data, m
 
         print(f"\tCommand          :{BLUE} {' '.join([target_path])} {' '.join(formmated_args)}{RESET_COLOR}")
         print(f"\tCommand returned non-zero exit status of {cpe.returncode}")
-        print(f"\tProgram Input    : {repr(input_data)}")
+        print(f"\tProgram Input    : {'HIDDEN' if hidden_test else repr(input_data)}")
 
         if expected_output is not None:
             if hidden_test:
@@ -1256,16 +1256,19 @@ def run_target_program(test, working_directory, target_path, args, input_data, m
             else:
                 print(f"\tExpected Output  : {expected_output}")
 
-        if "SIGSEGV" in f"{cpe}" :
-            print(f"\tError: {RED}Segmentation fault {RESET_COLOR} ")
-            print("\tError Description: A segmentation fault, often abbreviated as \"segfault\" or \"SIGSEGV\" is an error that occurs when a program attempts to access memory that it shouldn’t. This can happen for several reasons, such as trying to read or write to a memory location that the operating system has not assigned to the program, or trying to write to a read-only location. The error is named because it usually means that the program tried to access a segment of memory that it has no permissions for, leading the operating system to terminate the program abruptly to protect itself and other running processes.")
-            print(f"\tNext Step: try using valgrind to identify file and line number where the segfault occurred, {GREEN}\n\t\tvalgrind {' '.join([target_path])} {' '.join(formmated_args)}    {RESET_COLOR}")
-        elif "stack smashing" in f"{cpe}"  :
-            print(f"\tError: {RED}Stack Smashing{RESET_COLOR} ")
-            print("\tError Description: A stack smashing error, commonly called a buffer overflow, occurs when a program writes more data to a buffer located on the stack than what is actually allocated for that buffer. This excess data can overwrite adjacent memory on the stack, including function return addresses, other data, and control information. Such an error often leads to corrupting the execution flow of the program, which can cause it to crash or behave unpredictably. ")
-            print("\tNext Step: Run the program in the debugger to identify the location of the error. Notice the stack trace on the right hand side, click on each location, to see the location and identify the offending function.")
+        if cpe.returncode == -signal.SIGSEGV:
+            print(f"\tError: {RED}Segmentation fault (SIGSEGV){RESET_COLOR}")
+            print("\tNext step: reproduce the crash under gdb and run `bt` to locate the failing call.")
+            print("\tCheck pointer values, array bounds, and string termination near that call.")
+        elif "stack smashing" in (cpe.stderr or "").lower():
+            print(f"\tError: {RED}Stack smashing{RESET_COLOR}")
+            print("\tNext step: check writes past local arrays and inspect the failing call under gdb.")
+        elif cpe.returncode < 0:
+            print(f"\tProgram terminated by signal {-cpe.returncode}.")
+            print("\tNext step: reproduce the crash under gdb and run `bt` to locate the failing call.")
         else:
-            print(f"\tError: {cpe}")
+            print(f"\tProgram exited with status {cpe.returncode} before output could be compared.")
+            print("\tNext step: inspect standard error and the program's return statements.")
 
         # Create output directory
         tmp_test_outputdir = os.path.join("/tmp", "test_output")
