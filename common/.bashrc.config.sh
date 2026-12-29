@@ -21,6 +21,39 @@ fi
 export course_env_file=${course_env_file:-"$course_home/.${course_code}env"}
 export extension_log_file=${extension_log_file:-"$course_home/.vscode/cp.dat"}
 
+# Start the next numbered challenge in the current module, if it exists.
+next() {
+    if (( $# != 0 )); then
+        printf 'Usage: next\n' >&2
+        return 2
+    fi
+
+    local current_challenge number prefix next_challenge available_challenges
+    current_challenge=$(jq -er '.challenge | strings | select(length > 0)' /challenge/.config/level.json) || {
+        printf 'next: could not read the current challenge ID.\n' >&2
+        return 1
+    }
+    number=${current_challenge##*[!0-9]}
+    if [[ -z $number ]]; then
+        printf 'next: challenge ID has no numeric suffix: %s\n' "$current_challenge" >&2
+        return 1
+    fi
+
+    prefix=${current_challenge%"$number"}
+    next_challenge=$(printf '%s%0*d' "$prefix" "${#number}" "$((10#$number + 1))")
+    available_challenges=$(dojo list) || {
+        printf 'next: could not list challenges in the current module.\n' >&2
+        return 1
+    }
+    if printf '%s\n' "$available_challenges" | tr '[:space:]' '\n' | grep -Fxq -- "$next_challenge"; then
+        dojo start "$next_challenge"
+        return $?
+    fi
+
+    printf 'next: %s is not in the current module.\n' "$next_challenge" >&2
+    return 1
+}
+
 # CSE545 exams use a problem-specific home; select its tmux config explicitly.
 if [[ "$course_code" = "cse545" ]] && jq -e '.examLevel // empty' /challenge/.config/level.json >/dev/null 2>&1; then
     alias tmux='tmux -f "$clevel_work_dir/.tmux.conf"'
