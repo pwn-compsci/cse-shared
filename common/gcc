@@ -38,7 +38,7 @@ fi
     level="your_level_variable"
     project_id="your_project_id_variable"
 
-    rm -f clevel_work_dir/*.gcno clevel_work_dir/*.gcda
+    rm -f -- "$clevel_work_dir"/*.gcda
 
     /run/challenge/bin/gcc  -O0 -g -fdiagnostics-color=always -Wall -Werror -Wno-stringop-overflow -ftest-coverage -fprofile-arcs "$@"
     outcome=$?
