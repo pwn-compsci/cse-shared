@@ -77,7 +77,11 @@ def prompt_for_predictions(cases, template_dir="/challenge/template/user_tests")
             continue
         if case != original:
             continue
-        print(f"\n{path.name}: {case.get('description', 'Predict your program output.')}")
+        print(f"\nWorking on {path.parent.name}/{path.name}: {case.get('description', 'Predict your program output.')}")
+        print(f"Your answers will update the 'input' and 'output' lists in this same JSON file: {path}")
+        print("You are predicting the output before the program runs; these prompts do not run it yet.")
+        print("Once the required cases have predictions, selftest builds your program, runs each case,")
+        print("and compares the output you predicted with what the program prints.")
         print("The JSON 'input' list sends these lines to your program in order:")
         print(f"  {case.get('input', [])}")
         print(f"Command-line arguments ('args'): {case.get('args', [])}")

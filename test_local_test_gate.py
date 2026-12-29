@@ -35,6 +35,8 @@ class LocalTestGateTests(unittest.TestCase):
             saved = json.loads(case.read_text())
             self.assertEqual(saved["input"], ["l", "q"])
             self.assertEqual(saved["output"], ["Room heading", "Visible item"])
+            self.assertIn("this same JSON file", output.getvalue())
+            self.assertIn("selftest builds your program", output.getvalue())
             self.assertIn("The JSON 'input' list", output.getvalue())
             self.assertIn("multiple results", output.getvalue())
 
