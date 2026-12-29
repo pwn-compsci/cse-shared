@@ -286,10 +286,16 @@ def _run_local_tests(source_dir, level_config, event):
         return 1
     try:
         case_data = [validate_case(path) for path in cases]
-        inputs = [(tuple(case.get("args", [])), json.dumps(case.get("input", [])))
-                  for case in case_data]
-        if len(inputs) != len(set(inputs)):
-            raise ValueError("Give each local test a different input or command-line argument")
+        if level_config.get("userTestQuality"):
+            from user_test_quality import case_signature
+            signatures = [case_signature(case, source_dir, mud_world=True) for case in case_data]
+            if len(signatures) != len(set(signatures)):
+                raise ValueError("Two JSON files repeat the same test. Change the commands or predicted output.")
+        else:
+            inputs = [(tuple(case.get("args", [])), json.dumps(case.get("input", [])))
+                      for case in case_data]
+            if len(inputs) != len(set(inputs)):
+                raise ValueError("Give each local test a different input or command-line argument")
         before = snapshot_digest(source_dir, cases)
         event['source_digest'] = before
     except (OSError, ValueError, json.JSONDecodeError) as exc:

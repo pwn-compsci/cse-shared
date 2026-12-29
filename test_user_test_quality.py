@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 from tester.local_test_gate import prepare_starter_cases
-from tester.user_test_quality import evaluate_suite
+from tester.user_test_quality import case_signature, evaluate_suite
 
 
 def match_output(expected, actual, unexpected, _mode):
@@ -19,6 +19,33 @@ def match_output(expected, actual, unexpected, _mode):
 
 
 class UserTestQualityTests(unittest.TestCase):
+    def test_equivalent_world_runs_with_same_prediction_are_duplicates(self):
+        first = {"name": "first", "args": [], "input": ["q"], "output": ["  Room  5 "]}
+        second = {"name": "renamed", "args": ["./"], "input": "q\n", "output": ["room 5"]}
+        self.assertEqual(case_signature(first, "/tmp/work", mud_world=True),
+                         case_signature(second, "/tmp/work", mud_world=True))
+        second["output"] = ["room 359"]
+        self.assertNotEqual(case_signature(first, "/tmp/work", mud_world=True),
+                            case_signature(second, "/tmp/work", mud_world=True))
+
+    def test_guided_cases_must_contribute_distinct_behaviors(self):
+        checks = [{"name": "item", "removeLines": r"^item"},
+                  {"name": "room", "removeLines": r"^room"}]
+        reference = "item one\nroom five\n"
+        with tempfile.TemporaryDirectory() as directory:
+            first = Path(directory) / "first.json"
+            second = Path(directory) / "second.json"
+            first.write_text(json.dumps({"output": ["item one", "room five"]}))
+            second.write_text(json.dumps({"output": ["room five"]}))
+            run = lambda _path, _case: reference
+            passed, message = evaluate_suite([first, second], checks, run, match_output,
+                                             required_paths=[first, second])
+            self.assertFalse(passed)
+            self.assertIn("repeats behavior", message)
+            first.write_text(json.dumps({"output": ["item one"]}))
+            self.assertTrue(evaluate_suite([first, second], checks, run, match_output,
+                                           required_paths=[first, second])[0])
+
     def test_suite_checks_reference_and_two_faults(self):
         checks = [{"name": "pickup", "removeLines": r"^picked up"},
                   {"name": "inventory", "removeLines": r"^\[5\]"}]

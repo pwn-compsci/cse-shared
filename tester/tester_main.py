@@ -2197,7 +2197,8 @@ def run_tests(args, system_test_dir, test_dir_provided=False):
                         return result.stdout
 
                     passed, feedback = evaluate_suite(suite, quality_checks,
-                                                      run_reference, match_output)
+                                                      run_reference, match_output,
+                                                      required_paths=usertests)
                     print(feedback)
                     if passed:
                         total_passes += 1
