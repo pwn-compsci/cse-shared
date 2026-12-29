@@ -44,8 +44,8 @@ class SelftestReportingTests(unittest.TestCase):
             event = {'event_id': 'event-1', 'module': 'weekly-labs',
                      'challenge': 'lab-03', 'occurred_at': '2026-12-29T12:00:00+00:00'}
             with patch.object(tester_db, 'DATABASE', str(Path(directory) / 'trdb.db')):
-                self.assertTrue(tester_db.save_selftest_event(event))
-                self.assertEqual(tester_db.pending_selftest_events('weekly-labs', 'lab-03'), [event])
+                self.assertTrue(tester_db.save_selftest_event(event, 'mac'))
+                self.assertEqual(tester_db.pending_selftest_events('weekly-labs', 'lab-03'), [(event, 'mac')])
                 self.assertTrue(tester_db.mark_selftest_event_synced('event-1'))
                 self.assertEqual(tester_db.pending_selftest_events('weekly-labs', 'lab-03'), [])
 
@@ -69,6 +69,20 @@ class SelftestReportingTests(unittest.TestCase):
         self.assertTrue(hmac.compare_digest(
             request.get_header('X-tester-signature'), hmac.new(key, signed, hashlib.sha256).hexdigest()))
         synced.assert_called_once_with('event-1')
+
+    def test_tampered_local_queue_cannot_be_signed(self):
+        event = {'event_id': 'current', 'module': 'weekly-labs',
+                 'challenge': 'lab-03', 'occurred_at': '2026-12-29T12:00:00+00:00'}
+        forged = {**event, 'event_id': 'forged', 'outcome': 'passed'}
+        with patch('builtins.open', mock_open(read_data="pwn_college_id='123'")), \
+             patch.object(Path, 'read_text', return_value=(b'k' * 32).hex()), \
+             patch.object(tester_db, 'save_selftest_event', return_value=True), \
+             patch.object(tester_db, 'pending_selftest_events', return_value=[(forged, '0' * 64)]), \
+             patch.object(tester_db, 'mark_selftest_event_synced'), \
+             patch.object(local_test_gate.urllib.request, 'urlopen', return_value=io.BytesIO(b'{"status":"success"}')) as post:
+            local_test_gate.report_selftest_event(event)
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(json.loads(post.call_args.args[0].data)['event_id'], 'current')
 
 
 if __name__ == '__main__':

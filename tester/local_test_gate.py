@@ -139,16 +139,26 @@ def report_selftest_event(event):
         if not match:
             return
         event['pwn_college_id'] = match.group(1)
-        saved = save_selftest_event(event)
         key_path = Path('/challenge/.config/.tester_completion_key')
-        key = bytes.fromhex(key_path.read_text(encoding='ascii').strip())
-        if len(key) != 32:
+        try:
+            key = bytes.fromhex(key_path.read_text(encoding='ascii').strip())
+        except (OSError, ValueError):
+            save_selftest_event(event)
             return
+        if len(key) != 32:
+            save_selftest_event(event)
+            return
+        body = json.dumps(event, sort_keys=True, separators=(',', ':')).encode('utf-8')
+        mac = hmac.new(key, b'selftest-outbox-v1\n' + body, hashlib.sha256).hexdigest()
+        saved = save_selftest_event(event, mac)
         pending = pending_selftest_events(event['module'], event['challenge']) if saved else []
-        if not any(item['event_id'] == event['event_id'] for item in pending):
-            pending.append(event)
-        for item in pending:
-            body = json.dumps(item, separators=(',', ':')).encode('utf-8')
+        if not any(item['event_id'] == event['event_id'] for item, _ in pending):
+            pending.append((event, mac))
+        for item, stored_mac in pending:
+            body = json.dumps(item, sort_keys=True, separators=(',', ':')).encode('utf-8')
+            expected_mac = hmac.new(key, b'selftest-outbox-v1\n' + body, hashlib.sha256).hexdigest()
+            if not stored_mac or not hmac.compare_digest(stored_mac, expected_mac):
+                continue
             timestamp = str(int(time.time()))
             nonce = secrets.token_hex(16)
             signed = timestamp.encode() + b'\n' + nonce.encode() + b'\nselftest-v1\n' + body

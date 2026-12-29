@@ -22,20 +22,24 @@ BASE_CSE240_DIR = f"{BASE_HOME_DIR}/cse240"
 DATABASE = f'{BASE_CSE240_DIR}/.vscode/trdb.db'
 
 
-def save_selftest_event(event):
+def save_selftest_event(event, payload_mac=None):
     """Keep a local copy until the signed API accepts this selftest attempt."""
     try:
         with closing(sqlite3.connect(DATABASE, timeout=5)) as conn, conn:
             conn.execute('''CREATE TABLE IF NOT EXISTS selftest_events (
                 event_id TEXT PRIMARY KEY, module TEXT NOT NULL, challenge TEXT NOT NULL,
-                occurred_at TEXT NOT NULL, payload TEXT NOT NULL,
+                occurred_at TEXT NOT NULL, payload TEXT NOT NULL, payload_mac TEXT,
                 synced_at TEXT
             )''')
+            columns = {row[1] for row in conn.execute('PRAGMA table_info(selftest_events)')}
+            if 'payload_mac' not in columns:
+                conn.execute('ALTER TABLE selftest_events ADD COLUMN payload_mac TEXT')
             conn.execute('''INSERT OR IGNORE INTO selftest_events
-                (event_id, module, challenge, occurred_at, payload)
-                VALUES (?, ?, ?, ?, ?)''',
+                (event_id, module, challenge, occurred_at, payload, payload_mac)
+                VALUES (?, ?, ?, ?, ?, ?)''',
                 (event['event_id'], event['module'], event['challenge'],
-                 event['occurred_at'], json.dumps(event, separators=(',', ':'))))
+                 event['occurred_at'], json.dumps(event, sort_keys=True, separators=(',', ':')),
+                 payload_mac))
         return True
     except (OSError, sqlite3.Error):
         return False
@@ -44,11 +48,11 @@ def save_selftest_event(event):
 def pending_selftest_events(module, challenge, limit=2):
     try:
         with closing(sqlite3.connect(DATABASE, timeout=5)) as conn, conn:
-            rows = conn.execute('''SELECT payload FROM selftest_events
+            rows = conn.execute('''SELECT payload, payload_mac FROM selftest_events
                 WHERE module=? AND challenge=? AND synced_at IS NULL
                 ORDER BY occurred_at, event_id LIMIT ?''',
                 (module, challenge, limit)).fetchall()
-        return [json.loads(row[0]) for row in rows]
+        return [(json.loads(row[0]), row[1]) for row in rows]
     except (OSError, sqlite3.Error, ValueError):
         return []
 
