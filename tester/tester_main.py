@@ -1595,8 +1595,9 @@ def validate_user_test_files(user_test_paths, template_dir="/challenge/template/
             continue
         if unchanged:
             print(f"{RED}User test still matches the starter template:{RESET_COLOR} {user_path}")
-            print("Review or change the starter input (or args) and replace the placeholder in the 'output' list")
-            print("with the result you predict for that input. Save the JSON file, then run selftest.")
+            print("The 'input' list contains lines sent to your program in order; keep or edit them.")
+            print("Replace the placeholder in the 'output' list with expected program output.")
+            print("Use a separate list entry for each result you want to check. Save the JSON file, then run selftest.")
             valid = False
     return valid
 

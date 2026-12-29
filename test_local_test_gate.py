@@ -13,6 +13,31 @@ from tester import tester_main
 
 
 class LocalTestGateTests(unittest.TestCase):
+    def test_starter_prompt_edits_input_and_multiple_expected_outputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            templates = root / "templates"
+            cases = root / "user_tests"
+            templates.mkdir()
+            cases.mkdir()
+            starter = {"description": "Check two results", "args": [],
+                       "input": ["q"], "output": ["replace with your predicted output line"]}
+            template = templates / "first.json"
+            case = cases / "first.json"
+            template.write_text(json.dumps(starter))
+            case.write_text(json.dumps(starter))
+            with patch.object(local_test_gate.sys, "stdin") as stdin, \
+                 patch("builtins.input", side_effect=["yes", "l", "q", "/done",
+                                                     "Room heading", "Visible item", ""]), \
+                 contextlib.redirect_stdout(io.StringIO()) as output:
+                stdin.isatty.return_value = True
+                local_test_gate.prompt_for_predictions([case], templates)
+            saved = json.loads(case.read_text())
+            self.assertEqual(saved["input"], ["l", "q"])
+            self.assertEqual(saved["output"], ["Room heading", "Visible item"])
+            self.assertIn("The JSON 'input' list", output.getvalue())
+            self.assertIn("multiple results", output.getvalue())
+
     def test_official_compiler_uses_strict_c11_flags_for_pilot(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

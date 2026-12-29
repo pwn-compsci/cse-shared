@@ -69,7 +69,9 @@ def evaluate_suite(case_paths, checks, run_reference, match_output, required_pat
         caught_by_case[path] = case_catches
     missing = [check["name"] for check in checks if check["name"] not in caught]
     if missing:
-        return False, "Your cases do not yet check: " + "; ".join(missing) + ". Add a predicted output line for each behavior."
+        return False, ("Your cases do not yet check: " + "; ".join(missing)
+                       + ". Edit a case's 'input' list if different commands are needed. "
+                       "Add a separate expected line to its 'output' list for each result you need to check.")
     required = [Path(path) for path in required_paths]
     if len(required) > 1:
         for path in required:

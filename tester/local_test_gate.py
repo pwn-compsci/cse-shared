@@ -78,18 +78,38 @@ def prompt_for_predictions(cases, template_dir="/challenge/template/user_tests")
         if case != original:
             continue
         print(f"\n{path.name}: {case.get('description', 'Predict your program output.')}")
-        print(f"Input: {case.get('input', [])}  Arguments: {case.get('args', [])}")
-        print("Enter the output lines you predict, in order, before running the program.")
-        print("Press Enter to edit this JSON file in VS Code instead.")
+        print("The JSON 'input' list sends these lines to your program in order:")
+        print(f"  {case.get('input', [])}")
+        print(f"Command-line arguments ('args'): {case.get('args', [])}")
+        print("Press Enter to keep the starter input, or type yes to replace it.")
         try:
-            prediction = input("First predicted line: ").strip()
+            edit_input = input("Change input lines? [yes/Enter]: ").strip().casefold()
+        except EOFError:
+            return
+        if edit_input in ("yes", "y"):
+            print("Enter one program input line at a time. Type /done when finished.")
+            new_input = []
+            while True:
+                try:
+                    line = input(f"Input line {len(new_input) + 1} (/done to finish): ")
+                except EOFError:
+                    return
+                if line == "/done":
+                    break
+                new_input.append(line)
+            case["input"] = new_input
+        print("The JSON 'output' list holds the program output lines this case checks.")
+        print("Enter one expected line per prompt, in output order. Add more lines to check multiple results.")
+        print("Press Enter at the first prompt to edit the JSON file in VS Code instead.")
+        try:
+            prediction = input("Expected output line 1: ").strip()
         except EOFError:
             return
         if prediction:
             predictions = [prediction]
             while True:
                 try:
-                    prediction = input("Another predicted line (Enter when done): ").strip()
+                    prediction = input(f"Expected output line {len(predictions) + 1} (Enter when done): ").strip()
                 except EOFError:
                     break
                 if not prediction:
@@ -98,6 +118,8 @@ def prompt_for_predictions(cases, template_dir="/challenge/template/user_tests")
             case["output"] = predictions
             path.write_text(json.dumps(case, indent=2) + "\n", encoding="utf-8")
             print(f"Saved {path}. You can edit its input and output in VS Code anytime.")
+        else:
+            print(f"No changes saved to {path}. Edit its input and output in VS Code, then rerun selftest.")
 
 
 def snapshot_digest(source_dir, cases):

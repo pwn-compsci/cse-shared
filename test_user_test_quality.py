@@ -57,6 +57,8 @@ class UserTestQualityTests(unittest.TestCase):
             passed, message = evaluate_suite([path], checks, run, match_output)
             self.assertFalse(passed)
             self.assertIn("pickup", message)
+            self.assertIn("'input' list", message)
+            self.assertIn("'output' list", message)
             path.write_text(json.dumps({"input": ["get", "i"], "output": ["picked up sword", "[5] sword"]}))
             self.assertTrue(evaluate_suite([path], checks, run, match_output)[0])
             path.write_text(json.dumps({"input": ["get", "i"], "output": ["wrong prediction"]}))
