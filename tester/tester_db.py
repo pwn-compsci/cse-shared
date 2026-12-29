@@ -8,6 +8,7 @@ import os
 import re
 import glob
 import traceback 
+from contextlib import closing
 
 # pylint: disable=line-too-long
 # pylint: disable=unspecified-encoding
@@ -19,6 +20,48 @@ VSCODE_HISTORY_DIR = "/home/hacker/.local/share/code-server/User/History/"
 BASE_HOME_DIR = "/home/hacker"
 BASE_CSE240_DIR = f"{BASE_HOME_DIR}/cse240"
 DATABASE = f'{BASE_CSE240_DIR}/.vscode/trdb.db'
+
+
+def save_selftest_event(event):
+    """Keep a local copy until the signed API accepts this selftest attempt."""
+    try:
+        with closing(sqlite3.connect(DATABASE, timeout=5)) as conn, conn:
+            conn.execute('''CREATE TABLE IF NOT EXISTS selftest_events (
+                event_id TEXT PRIMARY KEY, module TEXT NOT NULL, challenge TEXT NOT NULL,
+                occurred_at TEXT NOT NULL, payload TEXT NOT NULL,
+                synced_at TEXT
+            )''')
+            conn.execute('''INSERT OR IGNORE INTO selftest_events
+                (event_id, module, challenge, occurred_at, payload)
+                VALUES (?, ?, ?, ?, ?)''',
+                (event['event_id'], event['module'], event['challenge'],
+                 event['occurred_at'], json.dumps(event, separators=(',', ':'))))
+        return True
+    except (OSError, sqlite3.Error):
+        return False
+
+
+def pending_selftest_events(module, challenge, limit=2):
+    try:
+        with closing(sqlite3.connect(DATABASE, timeout=5)) as conn, conn:
+            rows = conn.execute('''SELECT payload FROM selftest_events
+                WHERE module=? AND challenge=? AND synced_at IS NULL
+                ORDER BY occurred_at, event_id LIMIT ?''',
+                (module, challenge, limit)).fetchall()
+        return [json.loads(row[0]) for row in rows]
+    except (OSError, sqlite3.Error, ValueError):
+        return []
+
+
+def mark_selftest_event_synced(event_id):
+    try:
+        with closing(sqlite3.connect(DATABASE, timeout=5)) as conn, conn:
+            conn.execute('''UPDATE selftest_events SET synced_at=?
+                WHERE event_id=? AND synced_at IS NULL''',
+                (datetime.now().astimezone().isoformat(), event_id))
+        return True
+    except (OSError, sqlite3.Error):
+        return False
 
 
 def save_results(source_dir, passed, failed, initial_files, module_id, level_id, last_test_json_fp=None, flag=None):

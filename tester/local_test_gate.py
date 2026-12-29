@@ -1,11 +1,20 @@
 """Run student cases locally before an official tester run."""
 
 import hashlib
+import hmac
 import json
+import logging
 import os
 from pathlib import Path
+import re
+import secrets
 import subprocess
 import tempfile
+import time
+from datetime import datetime, timezone
+import urllib.error
+import urllib.request
+import uuid
 
 
 STATE_FILE = Path("/challenge/.config/.local_test_gate.json")
@@ -117,11 +126,78 @@ def validate_case(path):
     return case
 
 
+def report_selftest_event(event):
+    """Queue locally, then send signed attempts without affecting the test result."""
+    try:
+        from tester_db import save_selftest_event, pending_selftest_events, mark_selftest_event_synced
+    except ModuleNotFoundError:
+        from tester.tester_db import save_selftest_event, pending_selftest_events, mark_selftest_event_synced
+
+    try:
+        with open('/.user_info', encoding='utf-8') as stream:
+            match = re.search(r"pwn_college_id='([0-9]{1,16})'", stream.read())
+        if not match:
+            return
+        event['pwn_college_id'] = match.group(1)
+        saved = save_selftest_event(event)
+        key_path = Path('/challenge/.config/.tester_completion_key')
+        key = bytes.fromhex(key_path.read_text(encoding='ascii').strip())
+        if len(key) != 32:
+            return
+        pending = pending_selftest_events(event['module'], event['challenge']) if saved else []
+        if not any(item['event_id'] == event['event_id'] for item in pending):
+            pending.append(event)
+        for item in pending:
+            body = json.dumps(item, separators=(',', ':')).encode('utf-8')
+            timestamp = str(int(time.time()))
+            nonce = secrets.token_hex(16)
+            signed = timestamp.encode() + b'\n' + nonce.encode() + b'\nselftest-v1\n' + body
+            signature = hmac.new(key, signed, hashlib.sha256).hexdigest()
+            request = urllib.request.Request(
+                'https://api.cse545.com/selftestresult', data=body, method='POST',
+                headers={'Content-Type': 'application/json', 'User-Agent': 'CSE-Selftest/1.0',
+                         'X-Tester-Timestamp': timestamp, 'X-Tester-Nonce': nonce,
+                         'X-Tester-Signature': signature},
+            )
+            with urllib.request.urlopen(request, timeout=3) as response:
+                accepted = json.load(response).get('status') == 'success'
+            if accepted and saved:
+                mark_selftest_event_synced(item['event_id'])
+            if not accepted:
+                break
+    except (OSError, ValueError, UnicodeError, urllib.error.URLError, KeyError):
+        # Reporting is best effort; a network error must not change the grade gate.
+        pass
+
+
 def run_local_tests(source_dir, level_config):
+    event = {
+        'event_id': str(uuid.uuid4()),
+        'occurred_at': datetime.now(timezone.utc).isoformat(),
+        'module': level_config.get('module', ''),
+        'challenge': level_config.get('challenge', ''),
+        'level': str(level_config.get('level', '')),
+        'build_status': 'not_started',
+        'outcome': 'setup_failed',
+        'case_count': 0,
+        'cases_passed': 0,
+        'source_digest': None,
+    }
+    try:
+        return _run_local_tests(source_dir, level_config, event)
+    finally:
+        try:
+            report_selftest_event(event)
+        except Exception:
+            logging.getLogger('tester_logger').exception('Selftest reporting failed')
+
+
+def _run_local_tests(source_dir, level_config, event):
     """Run the same user-case matcher without executing any model or system test."""
     from tester_main import demote, run_test, validate_user_test_files
 
     cases = case_paths(source_dir, level_config)
+    event['case_count'] = len(cases)
     required = [Path(name.replace("<hwdir>", str(source_dir) + "/"))
                 for name in level_config.get("requiredUserTests", [])]
     if required and not validate_user_test_files([str(path) for path in required]):
@@ -140,12 +216,15 @@ def run_local_tests(source_dir, level_config):
         if len(inputs) != len(set(inputs)):
             raise ValueError("Give each local test a different input or command-line argument")
         before = snapshot_digest(source_dir, cases)
+        event['source_digest'] = before
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"Local test setup: {exc}")
         return 1
     print(f"Running {len(cases)} local test case(s) against your code.")
     source_dir = Path(source_dir)
     if (source_dir / "Makefile").is_file():
+        event['build_status'] = 'failed'
+        event['outcome'] = 'build_failed'
         clean = subprocess.run(["make", "clean"], cwd=source_dir, capture_output=True,
                                text=True, preexec_fn=demote)
         if clean.returncode:
@@ -154,8 +233,12 @@ def run_local_tests(source_dir, level_config):
             return 1
         build_command = ["make"]
     elif (source_dir / "main.cpp").is_file():
+        event['build_status'] = 'failed'
+        event['outcome'] = 'build_failed'
         build_command = ["/usr/bin/g++", "-O0", "-Wall", "-Werror", "-g", "main.cpp", "-o", "main.bin"]
     elif (source_dir / "main.c").is_file():
+        event['build_status'] = 'failed'
+        event['outcome'] = 'build_failed'
         flags = (["-std=c11", "-O0", "-Wall", "-Wextra", "-Werror", "-g"]
                  if level_config.get("strictC11Defaults") else ["-O0", "-Wall", "-Werror", "-g"])
         build_command = ["/usr/bin/gcc", *flags, "main.c", "-o", "main.bin"]
@@ -171,6 +254,8 @@ def run_local_tests(source_dir, level_config):
     if not (source_dir / "main.bin").is_file():
         print("Build did not create main.bin. Fix the Makefile and rerun selftest.")
         return 1
+    event['build_status'] = 'passed'
+    event['outcome'] = 'case_failed'
     executable = str(Path(source_dir) / "main.bin")
     passes = 0
     for path in cases:
@@ -180,23 +265,27 @@ def run_local_tests(source_dir, level_config):
             print(f"Local tests: {passes}/{len(cases)} passed. Fix the failure and rerun selftest.")
             return 1
         passes += 1
+        event['cases_passed'] = passes
     try:
         after = snapshot_digest(source_dir, cases)
     except (OSError, ValueError) as exc:
         print(f"Local test setup changed: {exc}")
         return 1
     if after != before:
+        event['outcome'] = 'source_changed'
         print("Your source or test cases changed while selftest ran. Run it again.")
         return 1
     state = read_state()
     if state.get("challenge") != level_config.get("challenge"):
         state = {}
     if state.get("tester_attempts", 0) and state.get("last_tester_digest") == after:
+        event['outcome'] = 'unchanged_after_tester'
         print("Your code, test cases, and input files have not changed since the last tester run.")
         print("Fix your code or add a different local case, then rerun selftest.")
         return 1
     state.update(challenge=level_config.get("challenge"), digest=after,
                  local_pass_for=state.get("tester_attempts", 0))
     write_state(state)
+    event['outcome'] = 'passed'
     print(f"Local tests: {passes}/{len(cases)} passed. Ready for one tester run.")
     return 0
