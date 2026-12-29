@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import secrets
 import subprocess
+import sys
 import tempfile
 import time
 from datetime import datetime, timezone
@@ -35,6 +36,68 @@ def case_paths(source_dir, level_config):
     directory = Path(source_dir) / "user_tests"
     extras = sorted(path for path in directory.glob("*.json") if path not in required)
     return required + extras
+
+
+def prepare_starter_cases(source_dir, level_config, template_dir="/challenge/template/user_tests"):
+    """Supply missing required cases without replacing a student's edits."""
+    for name in level_config.get("requiredUserTests", []):
+        path = Path(name.replace("<hwdir>", str(source_dir) + "/"))
+        starter = Path(template_dir) / path.name
+        if path.exists() or path.is_symlink() or not starter.is_file():
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        owner = path.parent.stat()
+        try:
+            descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+        except FileExistsError:
+            continue
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(starter.read_bytes())
+            if (owner.st_uid, owner.st_gid) != (os.geteuid(), os.getegid()):
+                os.chown(path, owner.st_uid, owner.st_gid)
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
+        print(f"Added starter case: {path}")
+
+
+def prompt_for_predictions(cases, template_dir="/challenge/template/user_tests"):
+    """Invite a prediction for untouched starters in an interactive terminal."""
+    if not sys.stdin.isatty():
+        return
+    for path in cases:
+        starter = Path(template_dir) / path.name
+        if not starter.is_file() or not path.is_file():
+            continue
+        try:
+            case = json.loads(path.read_text(encoding="utf-8"))
+            original = json.loads(starter.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if case != original:
+            continue
+        print(f"\n{path.name}: {case.get('description', 'Predict your program output.')}")
+        print(f"Input: {case.get('input', [])}  Arguments: {case.get('args', [])}")
+        print("Enter the output lines you predict, in order, before running the program.")
+        print("Press Enter to edit this JSON file in VS Code instead.")
+        try:
+            prediction = input("First predicted line: ").strip()
+        except EOFError:
+            return
+        if prediction:
+            predictions = [prediction]
+            while True:
+                try:
+                    prediction = input("Another predicted line (Enter when done): ").strip()
+                except EOFError:
+                    break
+                if not prediction:
+                    break
+                predictions.append(prediction)
+            case["output"] = predictions
+            path.write_text(json.dumps(case, indent=2) + "\n", encoding="utf-8")
+            print(f"Saved {path}. You can edit its input and output in VS Code anytime.")
 
 
 def snapshot_digest(source_dir, cases):
@@ -206,7 +269,9 @@ def _run_local_tests(source_dir, level_config, event):
     """Run the same user-case matcher without executing any model or system test."""
     from tester_main import demote, run_test, validate_user_test_files
 
+    prepare_starter_cases(source_dir, level_config)
     cases = case_paths(source_dir, level_config)
+    prompt_for_predictions(cases)
     event['case_count'] = len(cases)
     required = [Path(name.replace("<hwdir>", str(source_dir) + "/"))
                 for name in level_config.get("requiredUserTests", [])]

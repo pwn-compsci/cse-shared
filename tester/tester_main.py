@@ -1595,8 +1595,8 @@ def validate_user_test_files(user_test_paths, template_dir="/challenge/template/
             continue
         if unchanged:
             print(f"{RED}User test still matches the starter template:{RESET_COLOR} {user_path}")
-            print("Choose your own input (or args) and replace the placeholder in the 'output' list")
-            print("with the correct output for that input. Save the JSON file, then rerun /challenge/tester.")
+            print("Review or change the starter input (or args) and replace the placeholder in the 'output' list")
+            print("with the result you predict for that input. Save the JSON file, then run selftest.")
             valid = False
     return valid
 
@@ -2159,23 +2159,71 @@ def run_tests(args, system_test_dir, test_dir_provided=False):
                 )
                 sys.exit(192)
 
-            if len(usertests) > 0:
+            quality_checks = level_config.get("userTestQuality", [])
+            if quality_checks:
+                from local_test_gate import case_paths
+                from user_test_quality import evaluate_suite
+                suite = case_paths(source_dir, level_config)
                 print("---------------[  User Tests  ]---------------")
-                print("Your JSON test is run against three programs: it should catch modelBad,")
-                print("pass modelGood, and pass your main.bin. PASS for modelBad means your test caught its bug.")
-                print("If modelGood fails, check your 'input', 'args', and 'output' against the correct result.")
+                for ut in suite:
+                    result = run_test(source_dir, str(ut.parent), str(ut),
+                                      os.path.join(source_dir, "main.bin"), case_sensitive=case_sensitive)
+                    if result is True:
+                        total_passes += 1
+                    else:
+                        total_failures += 1
+                        if isinstance(result, tuple):
+                            failed_test_info = result[1]
+                        break
+                if total_failures == 0:
+                    model_good = os.path.join(CHALLENGE_DIR, "modelGood.bin")
 
-            total_user_tests = len(usertests) * 3  # Each user test runs 3 sub-tests (modelBad, modelGood, user's main)
-            for ut in usertests:
-                resfail, respass, user_failed_info = run_user_tests(source_dir, compile_success, compiled_users_code, ut, case_sensitive=case_sensitive)
-                total_failures += resfail
-                total_passes += respass
-                if user_failed_info is not None:
-                    failed_test_info = user_failed_info
-                    # Stop on first failure
-                    break
-            if len(usertests) > 0:
+                    def run_reference(path, case):
+                        case_args = [arg.replace("<sourcedir>", source_dir + "/")
+                                     .replace("<testsdir>", str(path.parent) + "/")
+                                     for arg in case.get("args", [])]
+                        case_input = case.get("input", [])
+                        if isinstance(case_input, list):
+                            case_input = "\n".join(case_input)
+                        try:
+                            result = subprocess.run([model_good, *case_args], cwd=source_dir,
+                                                    input=case_input + "\n", capture_output=True,
+                                                    text=True, encoding="latin-1", timeout=3,
+                                                    preexec_fn=demote)
+                        except subprocess.TimeoutExpired as exc:
+                            raise ValueError("the correct model timed out on this input") from exc
+                        if result.returncode:
+                            raise ValueError(f"the correct model exited with status {result.returncode}")
+                        return result.stdout
+
+                    passed, feedback = evaluate_suite(suite, quality_checks,
+                                                      run_reference, match_output)
+                    print(feedback)
+                    if passed:
+                        total_passes += 1
+                    else:
+                        total_failures += 1
+                        failed_test_info = {"test": "user test quality", "test_name": "",
+                                            "missing_output": feedback}
                 print("")
+            else:
+                if len(usertests) > 0:
+                    print("---------------[  User Tests  ]---------------")
+                    print("Your JSON test is run against three programs: it should catch modelBad,")
+                    print("pass modelGood, and pass your main.bin. PASS for modelBad means your test caught its bug.")
+                    print("If modelGood fails, check your 'input', 'args', and 'output' against the correct result.")
+
+                total_user_tests = len(usertests) * 3  # Each user test runs 3 sub-tests (modelBad, modelGood, user's main)
+                for ut in usertests:
+                    resfail, respass, user_failed_info = run_user_tests(source_dir, compile_success, compiled_users_code, ut, case_sensitive=case_sensitive)
+                    total_failures += resfail
+                    total_passes += respass
+                    if user_failed_info is not None:
+                        failed_test_info = user_failed_info
+                        # Stop on first failure
+                        break
+                if len(usertests) > 0:
+                    print("")
 
     last_test_json_fp = ""
     if compile_success and os.path.exists(SYSTEM_TESTS_DIR) and total_failures == 0:
@@ -2193,7 +2241,11 @@ def run_tests(args, system_test_dir, test_dir_provided=False):
     
     if level_config is not None and not args.disable_user_tests:
         usertests = level_config.get("requiredUserTests", [])
-        total_user_tests = len(usertests) * 3  # Each user test runs 3 sub-tests
+        if level_config.get("userTestQuality"):
+            from local_test_gate import case_paths
+            total_user_tests = len(case_paths(source_dir, level_config)) + 1
+        else:
+            total_user_tests = len(usertests) * 3  # Each user test runs 3 sub-tests
     
     if compile_success and os.path.exists(SYSTEM_TESTS_DIR):
         system_test_files = [f for f in os.listdir(SYSTEM_TESTS_DIR) if f.startswith("stest") and f.endswith(".json")]
