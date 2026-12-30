@@ -1506,7 +1506,10 @@ def run_test(source_dir, test_dir, test_json_file, target_path=None, expect_fail
         expected_exact = test_json.get("exactOutput")
         if not isinstance(expected_exact, str):
             raise ValueError(f"Test case {test_json_file} needs a string exactOutput")
-        matches = actual_output == expected_exact
+        alternatives = test_json.get("exactOutputAlternatives", [])
+        if not isinstance(alternatives, list) or not all(isinstance(value, str) for value in alternatives):
+            raise ValueError(f"Test case {test_json_file} needs a list of string exactOutputAlternatives")
+        matches = actual_output in [expected_exact, *alternatives]
         if matches != expect_failure:
             print(f"{GREEN}\u2714 PASS{RESET_COLOR} {test_name} ran in {time.time()-start_time:.2f}s")
             return True
