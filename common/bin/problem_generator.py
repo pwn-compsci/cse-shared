@@ -198,7 +198,8 @@ context['word']  = random.sample(varnames, 70)
 for filename in args.files:
     print(f"[pg] Processing: {filename}")
     with open(filename, 'r') as f:
-        template = Template(f.read())
+        # A final newline is input data, including a one-byte blank line.
+        template = Template(f.read(), keep_trailing_newline=True)
         # print("Context keys:", [key for key in context.keys() if 'str' in key])
         rendered = template.render(**context)
 
