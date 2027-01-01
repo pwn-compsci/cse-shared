@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 
+if [ -f /run/workspace/certs/egress-ca.pem ] && [ -d /run/workspace/profile/etc/ssl/workspace-certs ]; then
+    export REQUESTS_CA_BUNDLE="${REQUESTS_CA_BUNDLE:-/run/workspace/profile/etc/ssl/workspace-certs}"
+fi
+
 # Capture platform-supplied identity before starting student-facing processes.
 if [[ "${PWN_USER_UUID:-}" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
     identity_tmp=$(mktemp /run/.cse-pwn-user-uuid.XXXXXX) || exit 1
@@ -768,7 +772,9 @@ if [ -z "$1" ] && [[ "$active_pwn_college_id" =~ ^[0-9]+$ ]] && { [ "$active_pwn
     exit 0
 fi
 
-ensure_hosts_entry "206.206.192.179   api.cse545.com" "api.cse545.com"
+if [ ! -f /run/workspace/certs/egress-ca.pem ]; then
+    ensure_hosts_entry "206.206.192.179   api.cse545.com" "api.cse545.com"
+fi
 if [ "$course_code" = "cse240" ]; then
     ensure_hosts_entry "206.206.192.179   git.cse240.com" "git.cse240.com"
 fi

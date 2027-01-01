@@ -12,6 +12,9 @@ import base64 # for hashing the zip contents
 import traceback
 import sqlite3
 
+if os.path.isfile('/run/workspace/certs/egress-ca.pem') and os.path.isdir('/run/workspace/profile/etc/ssl/workspace-certs'):
+    os.environ.setdefault('REQUESTS_CA_BUNDLE', '/run/workspace/profile/etc/ssl/workspace-certs')
+
 CSE240_DIR = '/home/hacker/cse240/'
 DATABASE = f'{CSE240_DIR}/.vscode/trdb.db'
  
@@ -149,9 +152,10 @@ def setup_logging():
 
 def ensure_api_host_entry():
     """
-    Ensures that 'api.cse545.com' is present in /etc/hosts.
-    If not, adds '206.206.192.179   api.cse545.com' to the end of the file.
+    Retain the legacy API host entry when the workspace has no egress proxy.
     """
+    if os.path.isfile('/run/workspace/certs/egress-ca.pem'):
+        return
     hosts_path = '/etc/hosts'
     entry = '206.206.192.179   api.cse545.com'
     try:
