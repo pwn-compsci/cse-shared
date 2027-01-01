@@ -105,7 +105,7 @@ def check_student_exemption():
             user_info_content = f.read()
         
         # Extract pwn_college_id using regex
-        match = re.search(r"pwn_college_id=['\"]?(\d+)['\"]?", user_info_content)
+        match = re.search(r"pwn_college_id=['\"]?((?:[0-9]{1,32}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}))(?=['\"\s]|$)['\"]?", user_info_content)
         
         if not match:
             logger.error("Could not find pwn_college_id in /.user_info")
@@ -186,7 +186,7 @@ def get_exam_admin_type():
             user_info_content = f.read()
         
         # Extract pwn_college_id using regex
-        match = re.search(r"pwn_college_id=['\"]?(\d+)['\"]?", user_info_content)
+        match = re.search(r"pwn_college_id=['\"]?((?:[0-9]{1,32}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}))(?=['\"\s]|$)['\"]?", user_info_content)
         
         if not match:
             logger.error("Could not find pwn_college_id in /.user_info")
@@ -220,7 +220,7 @@ def get_exam_admin_type():
         
         payload = {
             "api_token": api_token,
-            "pwn_college_id": int(pwn_college_id),
+            "pwn_college_id": str(pwn_college_id),
             "module": module,
             "challenge": challenge
         }
@@ -292,7 +292,7 @@ def get_container_exam_context():
         with open('/.user_info', 'r') as f:
             user_info_content = f.read()
 
-        match = re.search(r"pwn_college_id=['\"]?(\d+)['\"]?", user_info_content)
+        match = re.search(r"pwn_college_id=['\"]?((?:[0-9]{1,32}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}))(?=['\"\s]|$)['\"]?", user_info_content)
         if not match:
             logger.error("Could not find pwn_college_id in /.user_info")
             return None
@@ -595,7 +595,7 @@ def check_exam_attendance():
         
         # Extract pwn_college_id using regex
         # Looking for pattern like pwn_college_id='130143'
-        match = re.search(r"pwn_college_id=['\"]?(\d+)['\"]?", user_info_content)
+        match = re.search(r"pwn_college_id=['\"]?((?:[0-9]{1,32}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}))(?=['\"\s]|$)['\"]?", user_info_content)
         
         if not match:
             logger.error("Could not find pwn_college_id in /.user_info")
@@ -709,7 +709,7 @@ def check_admin_override():
         # Extract pwn_college_id from .user_info
         with open('/.user_info', 'r') as f:
             user_info_content = f.read()
-        match = re.search(r"pwn_college_id=['\"]?(\d+)['\"]?", user_info_content)
+        match = re.search(r"pwn_college_id=['\"]?((?:[0-9]{1,32}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}))(?=['\"\s]|$)['\"]?", user_info_content)
         
         if not match:
             return False

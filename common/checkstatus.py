@@ -62,7 +62,7 @@ def read_api_token():
 
 def read_pwn_college_id():
     with open(USER_INFO_PATH, "r") as user_info:
-        match = re.search(r"pwn_college_id='(\d+)'", user_info.read())
+        match = re.search(r"pwn_college_id='((?:[0-9]{1,32}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}))'", user_info.read())
     if not match:
         raise RuntimeError(f"Could not find pwn_college_id in {USER_INFO_PATH}")
     return match.group(1)

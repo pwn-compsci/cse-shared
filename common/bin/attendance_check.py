@@ -40,7 +40,7 @@ def get_pwn_college_id():
     try:
         with open(USER_INFO_FILE, 'r') as f:
             content = f.read()
-        match = re.search(r"pwn_college_id='(\d+)'", content)
+        match = re.search(r"pwn_college_id='((?:[0-9]{1,32}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}))'", content)
         if match:
             return match.group(1)
         logging.error("Could not find pwn_college_id in /.user_info")

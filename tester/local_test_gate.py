@@ -224,7 +224,7 @@ def report_selftest_event(event):
 
     try:
         with open('/.user_info', encoding='utf-8') as stream:
-            match = re.search(r"pwn_college_id='([0-9]{1,16})'", stream.read())
+            match = re.search(r"pwn_college_id='((?:[0-9]{1,32}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}))'", stream.read())
         if not match:
             return
         event['pwn_college_id'] = match.group(1)

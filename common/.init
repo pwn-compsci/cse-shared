@@ -647,11 +647,10 @@ dojo_identity=$(read_dojo_identity || true)
 if [ -n "$dojo_identity" ]; then
     active_pwn_college_id="${dojo_identity%%|*}"
     pwn_college_name="${dojo_identity#*|}"
-    echo "[i] dojo whoami identity: pwn_college_name='$pwn_college_name' pwn_college_id='$active_pwn_college_id'" | tee -a "$STARTUP_LOG"
 else
     active_pwn_college_id=$(read_mount_pwn_college_id active)
-    if [ -n "$active_pwn_college_id" ]; then
-        echo "[i] Fallback pwn_college_id from active mount: $active_pwn_college_id" | tee -a "$STARTUP_LOG"
+    if [ -z "$active_pwn_college_id" ] && [ ! -d /home/me ] && [ -f /run/cse-pwn-user-uuid ]; then
+        active_pwn_college_id=$(cat /run/cse-pwn-user-uuid)
     fi
 fi
 
@@ -1063,14 +1062,12 @@ echo "clevel_work_dir=$clevel_work_dir" | tee -a $STARTUP_LOG
 # user information configuration - determine pwn_college_id
 pwn_college_id=$active_pwn_college_id
 
-# If /home/me exists, try to get ID from overlays mount pattern
-if [ -z "$pwn_college_id" ] && [ -d /home/me ]; then 
+# An overlay belongs to the loaded home, not necessarily the attached account.
+if [ -z "$pwn_college_id" ] && [ -d /home/me ]; then
     pwn_college_id=$(read_mount_pwn_college_id overlays)
-    echo "[i] Extracted pwn_college_id from overlays mount: $pwn_college_id" | tee -a $STARTUP_LOG
 fi
-
 if [ -z "$pwn_college_id" ]; then
-    echo "[!] Could not determine pwn_college_id from dojo whoami or mounts" | tee -a "$STARTUP_LOG"
+    echo "[!] Could not determine pwn_college_id from dojo identity or mounts" | tee -a "$STARTUP_LOG"
 fi
 
 startup_timing_end "tool and shell setup"
@@ -1200,7 +1197,8 @@ if os.path.lexists(master_path):
         seed = hmac.new(master.encode(), b'cse240-tester-completion-v1\0' + level,
                         hashlib.sha256).digest()
         account = os.environ['PWN_COLLEGE_ID']
-        if not account.isdecimal():
+        if not (re.fullmatch(r'[0-9]{1,32}', account) or re.fullmatch(
+                r'[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}', account)):
             raise ValueError('invalid account')
         key = hmac.new(seed, b'student\0' + account.encode(), hashlib.sha256).hexdigest()
         descriptor, temporary = tempfile.mkstemp(prefix='.tester-key-', dir=directory)

@@ -625,7 +625,7 @@ def get_pwn_college_id():
             # Look for pwn_college_id='value' pattern
             import re
 
-            match = re.search(r"pwn_college_id='(\d+)'", content)
+            match = re.search(r"pwn_college_id='((?:[0-9]{1,32}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}))'", content)
             if match:
                 return match.group(1)
     except Exception as e:

@@ -24,7 +24,7 @@ class ConnectionAudit:
             return None
         import psutil
         user_info = Path('/.user_info').read_text()
-        match = re.search(r"pwn_college_id=['\"]?(\d+)", user_info)
+        match = re.search(r"pwn_college_id=['\"]?((?:[0-9]{1,32}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}))(?=['\"\s]|$)", user_info)
         if not match:
             return None
         hosts = []

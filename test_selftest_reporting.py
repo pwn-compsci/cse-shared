@@ -12,6 +12,15 @@ from tester import local_test_gate, tester_db
 
 
 class SelftestReportingTests(unittest.TestCase):
+    def test_uuid_identity_is_queued_without_truncation(self):
+        account = '123e4567-e89b-42d3-a456-426614174000'
+        event = {'event_id': 'test-uuid'}
+        with patch('builtins.open', mock_open(read_data=f"pwn_college_id='{account}'")), \
+             patch.object(Path, 'read_text', side_effect=FileNotFoundError), \
+             patch.object(tester_db, 'save_selftest_event') as save:
+            local_test_gate.report_selftest_event(event)
+        self.assertEqual(save.call_args.args[0]['pwn_college_id'], account)
+
     def test_setup_failure_is_reported(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
