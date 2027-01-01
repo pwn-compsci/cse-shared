@@ -1,5 +1,35 @@
 #!/usr/bin/env bash
 
+# Capture platform-supplied identity before starting student-facing processes.
+if [[ "${PWN_USER_UUID:-}" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+    identity_tmp=$(mktemp /run/.cse-pwn-user-uuid.XXXXXX) || exit 1
+    chmod 600 "$identity_tmp" || exit 1
+    printf '%s\n' "${PWN_USER_UUID,,}" > "$identity_tmp" || exit 1
+    mv -fT "$identity_tmp" /run/cse-pwn-user-uuid || exit 1
+else
+    rm -f /run/cse-pwn-user-uuid
+fi
+
+# BEGIN CSE IO ADMIN UUIDS
+admin_workspace_uuids=(
+    523bcc84-41de-4413-9beb-7bde128a580e
+    c1905c68-72f0-4394-9750-5c35a67b47ce
+    f34babed-6525-496c-b86c-18d20fff8031
+    5a2b632e-6abe-4bcf-a16b-33047a406c4c
+    60b5d9cd-638b-4d2f-aeaa-e1af7f35710d
+    642b1bf4-0049-4686-ac63-223bb94d2591
+)
+# END CSE IO ADMIN UUIDS
+rm -f /run/cse-admin-uuid
+if [ -f /run/cse-pwn-user-uuid ]; then
+    for allowed_uuid in "${admin_workspace_uuids[@]}"; do
+        if [ "${PWN_USER_UUID,,}" = "$allowed_uuid" ]; then
+            install -m 644 /run/cse-pwn-user-uuid /run/cse-admin-uuid || exit 1
+            break
+        fi
+    done
+fi
+
 # Git does not preserve a root-only read mode. Seal a private level credential
 # before starting any services or student-facing workspace setup.
 if [ -e /challenge/.ring ] || [ -L /challenge/.ring ]; then
@@ -623,6 +653,12 @@ fi
 
 admin_access=false
 touch /.admin_access
+if [ -f /run/cse-admin-uuid ]; then
+    admin_access=true
+    active_pwn_college_id=$(cat /run/cse-admin-uuid)
+    echo "$active_pwn_college_id you are now a digital god" > /.admin_access
+    echo "admin access granted from workspace identity" | tee -a "$STARTUP_LOG"
+fi
 if [ -n "$active_pwn_college_id" ]; then # if we have an id then check if an admin id
     for id in "${admin_ids[@]}"; do
         if [[ "$active_pwn_college_id" == "$id" ]]; then

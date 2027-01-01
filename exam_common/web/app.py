@@ -159,7 +159,23 @@ def requires_exam_password(value=None):
 def has_exam_admin_type_lookup_error():
     return bool(exam_admin_type_lookup_error)
 
+def trusted_admin_uuid():
+    import os
+    import stat
+    try:
+        fd = os.open('/run/cse-admin-uuid', os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, 'r', encoding='ascii') as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022 or info.st_nlink != 1:
+                return None
+            return source.read(64).strip().lower() or None
+    except (OSError, UnicodeError):
+        return None
+
+
 def is_admin_bypass_user(pwn_college_id):
+    if pwn_college_id and pwn_college_id == trusted_admin_uuid():
+        return True
     try:
         return int(pwn_college_id) in BYPASS_RLDB_IDS if pwn_college_id else False
     except (ValueError, TypeError):
@@ -832,6 +848,9 @@ def check_rldb_user_agent(user_agent, pwn_college_id, sec_ch_ua_platform):
         logger.info("RLDB user agent test BYPASSED for practice exam")
         return True, "Bypassed for practice exam"
     
+    if is_admin_bypass_user(pwn_college_id):
+        return True, "Bypassed for admin workspace"
+
     # Skip user agent test if PWN College ID is in admin/bypass list
     if pwn_college_id:
         try:
@@ -1508,7 +1527,7 @@ def get_pwn_college_id():
                 return match.group(1)
     except Exception as e:
         logger.info(f"Could not read PWN College ID from /.user_info: {e}")
-    return None
+    return trusted_admin_uuid()
  
 def get_shapass():
     """Read shapass (auth token) from nginx.conf file"""

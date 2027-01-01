@@ -158,7 +158,23 @@ def check_code_server_status():
 
 
 # Skip user agent test if PWN College ID is in admin/bypass list
+def trusted_admin_uuid():
+    import os
+    import stat
+    try:
+        fd = os.open('/run/cse-admin-uuid', os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, 'r', encoding='ascii') as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022 or info.st_nlink != 1:
+                return None
+            return source.read(64).strip().lower() or None
+    except (OSError, UnicodeError):
+        return None
+
+
 def is_admin_bypass(pwn_college_id):
+    if pwn_college_id and pwn_college_id == trusted_admin_uuid():
+        return True
     if pwn_college_id:
         try:
             if int(pwn_college_id) in BYPASS_RLDB_IDS:
@@ -614,7 +630,7 @@ def get_pwn_college_id():
                 return match.group(1)
     except Exception as e:
         logger.info(f"Could not read PWN College ID from /.user_info: {e}")
-    return None
+    return trusted_admin_uuid()
  
 def get_shapass():
     """Read shapass (auth token) from nginx.conf file"""

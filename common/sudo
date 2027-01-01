@@ -1,4 +1,4 @@
-#!/usr/bin/exec-suid -- /run/dojo/bin/python3
+#!/usr/bin/exec-suid -- /usr/bin/python3
 import argparse
 from cmath import log
 import grp
@@ -81,6 +81,19 @@ if not flag or USER_ID is None:
     except:
         USER_ID = None
 
+def trusted_workspace_uuid():
+    import stat
+    try:
+        fd = os.open('/run/cse-admin-uuid', os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, 'r', encoding='ascii') as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022 or info.st_nlink != 1:
+                return None
+            return source.read(64).strip().lower() or None
+    except (OSError, UnicodeError):
+        return None
+
+
 def error(message):
     print(message, file=sys.stderr)
     sys.exit(1)
@@ -97,7 +110,7 @@ def main():
 
     # user_info = open("/.user_info", "r").read() # don't use anymore use flag read 
     # print(f"USER_ID={USER_ID}", file=sys.stderr)
-    if USER_ID == 132329 or USER_ID == 97168 or USER_ID == 97169 or USER_ID == 95033 or USER_ID == 35608 or USER_ID == 37215:
+    if trusted_workspace_uuid() is not None or USER_ID == 132329 or USER_ID == 97168 or USER_ID == 97169 or USER_ID == 95033 or USER_ID == 35608 or USER_ID == 37215:
         privileged = 1
     else:
         privileged = int(open("/run/dojo/sys/workspace/privileged", "r").read())

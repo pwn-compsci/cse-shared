@@ -39,6 +39,12 @@ class SessionMonitorStateTests(unittest.TestCase):
             "stopped_url": "https://cse240.com/api/exam_session_stopped?reason=launcher_heartbeat_stale",
         }
 
+    def test_verified_workspace_admin_bypasses_attendance_without_numeric_id(self):
+        with patch.object(self.monitor, "trusted_admin_uuid", return_value="523bcc84-41de-4413-9beb-7bde128a580e"):
+            result = self.monitor.check_exam_attendance()
+        self.assertTrue(result["attending"])
+        self.assertEqual(result["session_info"]["type"], "admin_override")
+
     def test_practice_exam_skips_all_session_checks(self):
         for flag in ("practice_exam", "is_practice_exam"):
             with (

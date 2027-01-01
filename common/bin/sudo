@@ -7,6 +7,19 @@ import shutil
 import sys
 
 
+def trusted_workspace_uuid():
+    import stat
+    try:
+        fd = os.open('/run/cse-admin-uuid', os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, 'r', encoding='ascii') as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022 or info.st_nlink != 1:
+                return None
+            return source.read(64).strip().lower() or None
+    except (OSError, UnicodeError):
+        return None
+
+
 def error(message):
     print(message, file=sys.stderr)
     sys.exit(1)
@@ -27,7 +40,7 @@ def main():
         error(f"{program}: /.user_info must be owned by root and have 644 permissions")
 
     user_info = open("/.user_info", "r").read()
-    if "pwn_college_id" in user_info and ("132329" in user_info or "97168" in user_info or "66248" in user_info or "97169" in user_info or "35608" in user_info or "37215" in user_info):
+    if trusted_workspace_uuid() is not None or ("pwn_college_id" in user_info and ("132329" in user_info or "97168" in user_info or "66248" in user_info or "97169" in user_info or "35608" in user_info or "37215" in user_info)):
         privileged = 1
     else:
         privileged = int(open("/run/dojo/sys/workspace/privileged", "r").read())

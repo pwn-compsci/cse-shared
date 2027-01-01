@@ -16,7 +16,7 @@ def load_browser_checks(relative_path, admin_function):
             and any(isinstance(target, ast.Name) and target.id in names for target in node.targets)
         ) or (
             isinstance(node, ast.FunctionDef)
-            and node.name in {admin_function, "check_rldb_user_agent"}
+            and node.name in {admin_function, "check_rldb_user_agent", "trusted_admin_uuid"}
         )
     ]
     namespace = {
@@ -32,6 +32,18 @@ def load_browser_checks(relative_path, admin_function):
 
 
 class RldbAllowlistTests(unittest.TestCase):
+    def test_verified_workspace_uuid_gets_admin_browser_bypass(self):
+        for path, admin_name in (("exam_common/web/app.py", "is_admin_bypass_user"),
+                                 ("common/web/app.py", "is_admin_bypass")):
+            with self.subTest(app=path):
+                checks = load_browser_checks(path, admin_name)
+                account = "523bcc84-41de-4413-9beb-7bde128a580e"
+                checks["trusted_admin_uuid"] = lambda: account
+                self.assertTrue(checks[admin_name](account))
+                self.assertFalse(checks[admin_name]("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"))
+                extra = ("Linux",) if path.startswith("exam_common") else ()
+                self.assertTrue(checks["check_rldb_user_agent"]("Mozilla/5.0", account, *extra)[0])
+
     def test_browser_only_exception_preserves_admin_and_browser_checks(self):
         for path, admin_name in (
             ("exam_common/web/app.py", "is_admin_bypass_user"),
