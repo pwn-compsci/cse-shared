@@ -48,14 +48,31 @@ if [[ -d /run/challenge/share/code/extensions ]]; then
 fi
 # The editor only listens on loopback; pwn.college's authenticated workspace
 # proxy reaches the lab nginx listener on 8080.
-runuser -u hacker -- /run/dojo/bin/dojo-service start code-service/code-server \
-    /run/dojo/bin/code-server "${args[@]}" "$editor_target"
-for ((attempt=0; attempt<16; attempt++)); do
-    if /run/dojo/bin/curl -fs --max-time 1 http://127.0.0.1:8080/ >/dev/null; then
+if [[ -x /run/dojo/bin/dojo-service ]]; then
+    runuser -u hacker -- /run/dojo/bin/dojo-service start code-service/code-server \
+        /run/dojo/bin/code-server "${args[@]}" "$editor_target"
+else
+    launcher=$(python3 - <<'EDITOR_PY'
+import pathlib, re, tomllib
+config = tomllib.loads(pathlib.Path('/run/workspace/profile/share/workspace/services/code.toml').read_text())
+command = config.get('command', [])
+if not command or not re.fullmatch(r'/nix/store/[^/]+/bin/workspace-code', command[0]):
+    raise SystemExit('Invalid platform code service')
+match = re.search(r'export PATH="(/nix/store/[^"\n]+/bin):\$PATH"', pathlib.Path(command[0]).read_text())
+if not match:
+    raise SystemExit('Cannot find platform code-server')
+print(match[1] + '/code-server')
+EDITOR_PY
+)
+    runuser -u hacker -- env HOME=/home/hacker LIBC=glibc "$launcher" "${args[@]}" "$editor_target" \
+        >> /var/log/cse-workspace-editor.log 2>&1 &
+fi
+for ((attempt=0; attempt<32; attempt++)); do
+    if python3 -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8080/", timeout=1).close()' 2>/dev/null; then
         echo "[lab] Editor overlay is ready on port 8080"
         exit 0
     fi
     sleep 0.25
 done
-echo "[lab] Editor did not become ready; check /run/dojo/var/code-service/code-server.log" >&2
+echo "[lab] Editor did not become ready; check /var/log/cse-workspace-editor.log and nginx logs" >&2
 exit 1

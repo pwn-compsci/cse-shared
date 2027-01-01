@@ -86,12 +86,24 @@ def register_routes(app, identity, authenticated):
         config = json.loads(CONFIG.read_text())
         if (result.get('module') != config['module'] or result.get('challenge') != config['challenge']
                 or result.get('expires_at', 0) < time.time() + 60):
+            env = {'PATH': '/usr/bin:/bin'}
+            certs = Path('/run/workspace/profile/etc/ssl/workspace-certs')
+            if certs.is_dir():
+                env['SSL_CERT_DIR'] = str(certs)
             subprocess.run([sys.executable, '/opt/practice-tutor/install.py', '--credentials'],
-                cwd='/', env={'PATH': '/usr/bin:/bin'}, capture_output=True, timeout=12, check=True)
+                cwd='/', env=env, capture_output=True, timeout=12, check=True)
             result = json.loads(SECRET.read_text())
         if result.get('module') != config['module'] or result.get('challenge') != config['challenge']:
             raise ValueError('Tutor credential scope mismatch')
         return result
+
+    def service_identity(credentials):
+        actor = credentials.get('actor_id')
+        if actor is None:
+            return identity()
+        if not isinstance(actor, str) or not actor.isdecimal() or not 0 < int(actor) < 2**63:
+            raise ValueError('Invalid tutor actor identity')
+        return actor
 
     def collect(attempt=None, requested=None):
         # The web service runs as root. Student-controlled paths and SQLite databases
@@ -129,7 +141,7 @@ def register_routes(app, identity, authenticated):
         try:
             credentials = settings()
             selected = collect(request.args.get('attempt'))
-            payload = dict(pwn_college_id=identity(), **target())
+            payload = dict(pwn_college_id=service_identity(credentials), **target())
             if 'selection' in selected:
                 payload['variant'] = selected['selection']['key']
             if before:
@@ -159,14 +171,14 @@ def register_routes(app, identity, authenticated):
         try:
             credentials = settings()
             reply = requests.post('https://api.cse545.com/api/chatbot/progress',
-                json=dict(pwn_college_id=identity(), **{**target(), 'variant':variant}, request_id=rid),
+                json=dict(pwn_college_id=service_identity(credentials), **{**target(), 'variant':variant}, request_id=rid),
                 headers={'Authorization': 'Bearer ' + credentials['endpoint_key']}, timeout=(5,15))
             result=reply.json()
             source_request=result.get('source_request') if isinstance(result,dict) else None
             if source_request:
                 tool_result=dict(collect(data.get('attempt'), source_request['files']),id=source_request['id'])
                 uploaded=requests.post('https://api.cse545.com/api/chatbot/source',
-                    json=dict(pwn_college_id=identity(),**{**target(), 'variant':variant},request_id=rid,result=tool_result),
+                    json=dict(pwn_college_id=service_identity(credentials),**{**target(), 'variant':variant},request_id=rid,result=tool_result),
                     headers={'Authorization':'Bearer '+credentials['endpoint_key']},timeout=(5,15))
                 logging.getLogger(__name__).info('aita_source_bridge request=%s tool=%s status=%s',rid,source_request['id'],uploaded.status_code)
                 result.pop('source_request',None)
@@ -188,7 +200,7 @@ def register_routes(app, identity, authenticated):
             selected = collect(data.get('attempt'))
             if 'selection' in selected and selected['selection']['key'] != data.get('context_key'):
                 return jsonify(error='The selected attempt changed. Reload Aita before sending.'), 409
-            payload = dict(pwn_college_id=identity(), **target(),
+            payload = dict(pwn_college_id=service_identity(credentials), **target(),
                            message=data['message'], context=selected,
                            conversation_id=data.get('conversation_id'), **{'async': True})
             if 'selection' in selected:
@@ -218,10 +230,10 @@ def register_routes(app, identity, authenticated):
         data=request.get_json(silent=True)
         try:
             rid=str(uuid.UUID(data['request_id']))
-            payload=dict(pwn_college_id=identity(),**target(),request_id=rid,
+            credentials=settings()
+            payload=dict(pwn_college_id=service_identity(credentials),**target(),request_id=rid,
                          variant=selected_variant(data))
             if action=='events':payload.update(event=data.get('event'),details=data.get('details',{}))
-            credentials=settings()
             reply=requests.post('https://api.cse545.com/api/chatbot/'+action,json=payload,
                 headers={'Authorization':'Bearer '+credentials['endpoint_key']},timeout=(5,15))
             return jsonify(reply.json()),reply.status_code,{'Cache-Control':'no-store'}

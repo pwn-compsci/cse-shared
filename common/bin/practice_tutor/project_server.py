@@ -9,6 +9,18 @@ app = Flask(__name__)
 
 
 def identity():
+    import os
+    import stat
+    import uuid
+    try:
+        fd = os.open('/run/cse-pwn-user-uuid', os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, 'r', encoding='ascii') as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o077 or info.st_nlink != 1:
+                raise ValueError('Untrusted workspace identity')
+            return str(uuid.UUID(source.read(64).strip()))
+    except FileNotFoundError:
+        pass
     text = Path('/.user_info').read_text()
     match = re.search(r"^pwn_college_id='(\d+)'$", text, re.M)
     if not match:

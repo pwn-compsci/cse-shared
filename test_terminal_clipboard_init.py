@@ -120,3 +120,21 @@ class TerminalClipboardInitTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_discover_new_workspace_service(monkeypatch):
+    from pathlib import Path
+    service = '/run/workspace/profile/share/workspace/services/code.toml'
+    wrapper = '/nix/store/service/bin/workspace-code'
+    launcher = '/nix/store/editor/bin/code-server'
+    contents = {
+        service: 'command = ["' + wrapper + '"]\n',
+        wrapper: 'export PATH="/nix/store/editor/bin:$PATH"\n',
+        launcher: 'exec "/nix/store/node/bin/node" /nix/store/editor/libexec/code-server/out/node/entry.js "$@"\n',
+    }
+    monkeypatch.setattr(Path, 'exists', lambda self: False if str(self) == '/run/dojo/bin/code-server' else True)
+    monkeypatch.setattr(Path, 'resolve', lambda self: self)
+    monkeypatch.setattr(Path, 'read_text', lambda self, *args, **kwargs: contents[str(self)])
+    source, node = PILOT['discover']()
+    assert str(source) == '/nix/store/editor/libexec/code-server'
+    assert node == '/nix/store/node/bin/node'

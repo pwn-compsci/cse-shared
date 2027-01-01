@@ -152,9 +152,10 @@ def setup_logging():
 
 def ensure_api_host_entry():
     """
-    Retain the legacy API host entry when the workspace has no egress proxy.
+    Ensures that 'api.cse545.com' is present in /etc/hosts.
+    If not, adds '206.206.192.179   api.cse545.com' to the end of the file.
     """
-    if os.path.isfile('/run/workspace/certs/egress-ca.pem'):
+    if os.path.isdir('/run/workspace/profile'):
         return
     hosts_path = '/etc/hosts'
     entry = '206.206.192.179   api.cse545.com'

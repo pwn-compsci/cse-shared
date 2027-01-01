@@ -78,14 +78,11 @@ def install_assets(challenge=Path('/challenge'), bundle=None):
 
 
 def provision(config):
-    info = Path('/.user_info').read_text()
-    match = re.search(r"^pwn_college_id='(\d+)'$", info, re.M)
-    if not match:
-        raise ValueError('Student identity unavailable')
+    identity = container_identity()
     # Existing image credential, readable by root. Neither it nor the resulting
     # scoped capability is sent to JavaScript, written into Git, or logged.
     credential = Path('/opt/.ring').read_text().strip()
-    payload = dict(pwn_college_id=match[1], module=config['module'],
+    payload = dict(pwn_college_id=identity, module=config['module'],
                    challenge=config['challenge'], course_dir=config['practice_tutor']['course_dir'])
     request = urllib.request.Request(API, data=json.dumps(payload).encode(),
         headers={'Content-Type': 'application/json', 'X-API-Token': credential}, method='POST')
@@ -116,6 +113,16 @@ def snapshot(challenge=Path('/challenge')):
 
 
 
+def bridge_environment():
+    env = {'PATH': '/usr/bin:/bin'}
+    ca = Path('/run/workspace/certs/egress-ca.pem')
+    certs = Path('/run/workspace/profile/etc/ssl/workspace-certs')
+    if ca.is_file() and certs.is_dir():
+        env['REQUESTS_CA_BUNDLE'] = str(ca)
+        env['SSL_CERT_DIR'] = str(certs)
+    return env
+
+
 def install_project_assets(config, challenge=Path('/challenge'), bundle=None):
     """Stage the widget; the bridge gates sessions on backend credentials."""
     bundle = bundle or Path(__file__).with_name('practice_tutor')
@@ -127,8 +134,9 @@ def install_project_assets(config, challenge=Path('/challenge'), bundle=None):
     # Match .init's helper preference so its later --start sees the same
     # clipboard patch identity and preserves the added Aita routes.
     helper = Path('/usr/local/lib/cse240/terminal_clipboard.py')
-    if not helper.is_file():
-        helper = challenge / 'bin/terminal_clipboard.py'
+    bundled_helper = challenge / 'bin/terminal_clipboard.py'
+    if (not Path('/run/dojo/bin/dojo-service').exists() and bundled_helper.is_file()) or not helper.is_file():
+        helper = bundled_helper
     import importlib.util
     spec = importlib.util.spec_from_file_location('aita_editor_helper', helper)
     editor_helper = importlib.util.module_from_spec(spec); spec.loader.exec_module(editor_helper)
@@ -156,7 +164,7 @@ def install_project_assets(config, challenge=Path('/challenge'), bundle=None):
     if not alive:
         with open('/var/log/aita-bridge.log', 'ab') as log:
             child = subprocess.Popen([sys.executable, str(web / 'project_tutor_server.py')],
-                cwd='/', env={'PATH':'/usr/bin:/bin'}, stdout=log, stderr=log, start_new_session=True)
+                cwd='/', env=bridge_environment(), stdout=log, stderr=log, start_new_session=True)
         write_file(pidfile, str(child.pid), 0o600)
 
 
@@ -176,11 +184,21 @@ def install_lab_assets(config):
     except (OSError, ValueError):
         with open('/var/log/aita-bridge.log', 'ab') as log:
             child = subprocess.Popen([sys.executable, str(web / 'project_tutor_server.py')],
-                cwd='/', env={'PATH':'/usr/bin:/bin'}, stdout=log, stderr=log, start_new_session=True)
+                cwd='/', env=bridge_environment(), stdout=log, stderr=log, start_new_session=True)
         write_file(pidfile, str(child.pid), 0o600)
 
 
 def container_identity():
+    import uuid
+    try:
+        fd = os.open('/run/cse-pwn-user-uuid', os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, 'r', encoding='ascii') as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o077 or info.st_nlink != 1:
+                raise ValueError('Untrusted workspace identity')
+            return str(uuid.UUID(source.read(64).strip()))
+    except FileNotFoundError:
+        pass
     match = re.search(r"^pwn_college_id='(\d+)'$", Path('/.user_info').read_text(), re.M)
     if not match:
         raise ValueError('Student identity unavailable')

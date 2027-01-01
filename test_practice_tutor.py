@@ -292,3 +292,48 @@ def test_practice_collector_includes_language_source_and_excludes_unsafe_files(t
         context = collector.collect(dict(workdir=str(saved), home=str(tmp_path),
             config={}, record={}, selection=dict(key='saved')))
     assert context['files'] == {name: source}
+
+
+def test_tutor_identity_accepts_only_root_owned_workspace_uuid(tmp_path, monkeypatch):
+    import stat
+    identity = tmp_path / 'identity'
+    identity.write_text('523bcc84-41de-4413-9beb-7bde128a580e\n')
+    real_open, real_fstat = os.open, os.fstat
+    identity_inode = identity.stat().st_ino
+    def open_identity(path, flags, *args):
+        return real_open(identity if path == '/run/cse-pwn-user-uuid' else path, flags, *args)
+    mode = [0o600]
+    def metadata(fd):
+        result = real_fstat(fd)
+        if result.st_ino != identity_inode:
+            return result
+        values = list(result)
+        values[stat.ST_UID] = 0
+        values[stat.ST_MODE] = stat.S_IFREG | mode[0]
+        return os.stat_result(values)
+    with monkeypatch.context() as patch:
+        patch.setattr(installer.os, 'open', open_identity)
+        patch.setattr(installer.os, 'fstat', metadata)
+        assert installer.container_identity() == '523bcc84-41de-4413-9beb-7bde128a580e'
+        mode[0] = 0o666
+        with pytest.raises(ValueError, match='Untrusted workspace identity'):
+            installer.container_identity()
+
+
+def test_uuid_tutor_session_uses_server_scoped_actor_not_browser_identity(tmp_path):
+    config, secret = credential_files(tmp_path)
+    actor = '8000000000000001'
+    secret.write_text(json.dumps(dict(module='25-proj-mud', challenge='p25-level-01',
+                                      endpoint_key='secret', expires_at=4102444800, actor_id=actor)))
+    browser = client()
+    with patch.object(tutor, 'enabled', return_value=True), patch.object(tutor, 'CONFIG', config), \
+         patch.object(tutor, 'SECRET', secret), patch.object(tutor.subprocess, 'run') as run, \
+         patch.object(tutor.requests, 'post') as post:
+        token = browser.get('/exam_api/tutor/session').json['token']
+        run.return_value.stdout = b'{"files":{"main.c":"saved"}}'
+        post.return_value.status_code = 200
+        post.return_value.json.return_value = {'reply': 'concept'}
+        result = browser.post('/exam_api/tutor/messages',
+            json={'message': 'help', 'pwn_college_id': '999'}, headers={'X-Tutor-Token': token})
+        assert result.status_code == 200
+        assert post.call_args.kwargs['json']['pwn_college_id'] == actor

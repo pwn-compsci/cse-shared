@@ -772,11 +772,13 @@ if [ -z "$1" ] && [[ "$active_pwn_college_id" =~ ^[0-9]+$ ]] && { [ "$active_pwn
     exit 0
 fi
 
-if [ ! -f /run/workspace/certs/egress-ca.pem ]; then
+# The new workspace routes allowlisted domains through its DNS/egress proxy.
+# Static IP overrides bypass that proxy and cannot work under its network policy.
+if [ ! -d /run/workspace/profile ]; then
     ensure_hosts_entry "206.206.192.179   api.cse545.com" "api.cse545.com"
-fi
-if [ "$course_code" = "cse240" ]; then
-    ensure_hosts_entry "206.206.192.179   git.cse240.com" "git.cse240.com"
+    if [ "$course_code" = "cse240" ]; then
+        ensure_hosts_entry "206.206.192.179   git.cse240.com" "git.cse240.com"
+    fi
 fi
 
 ##### Create /opt/.ring for api access
@@ -2076,12 +2078,14 @@ export PATH="/run/challenge/bin:/run/dojo/bin:$PATH:/challenge/"
 # Keep this after workspace settings, before the platform launches code-server.
 if [[ -z "${isExam:-}" ]]; then
     clipboard_tracking_helper=/usr/local/lib/cse240/terminal_clipboard.py
-    if [ ! -f "$clipboard_tracking_helper" ]; then
+    if { [ ! -x /run/dojo/bin/dojo-service ] && [ -f /challenge/bin/terminal_clipboard.py ]; } || [ ! -f "$clipboard_tracking_helper" ]; then
         clipboard_tracking_helper=/challenge/bin/terminal_clipboard.py
     fi
     if [ -f "$clipboard_tracking_helper" ]; then
         startup_timing_begin "terminal clipboard tracking"
-        if /run/dojo/bin/python "$clipboard_tracking_helper" --start --pwn-college-id "$pwn_college_id" >> "$STARTUP_LOG" 2>&1; then
+        clipboard_python=/run/dojo/bin/python
+        if [ ! -x "$clipboard_python" ]; then clipboard_python=$(command -v python3); fi
+        if "$clipboard_python" "$clipboard_tracking_helper" --start --pwn-college-id "$pwn_college_id" >> "$STARTUP_LOG" 2>&1; then
             echo "[i] Terminal clipboard tracking processed for user=$pwn_college_id" | tee -a "$STARTUP_LOG"
             startup_timing_end "terminal clipboard tracking" 0
         else
@@ -2107,6 +2111,42 @@ fi
 
 if [ -f /opt/practice-tutor/install.py ]; then
     python3 /opt/practice-tutor/install.py --start-editor >> "$STARTUP_LOG" 2>&1 || true
+fi
+
+# Keep the course workspace accessible even when the optional patched editor
+# cannot be staged. Real exams retain their own supervised editor path.
+if [ -d /run/workspace/profile ] && [ ! -x /run/dojo/bin/dojo-service ] && [ -z "${isExam:-}" ]; then
+    if ! python3 -c 'import socket,sys; s=socket.socket(); s.settimeout(1); sys.exit(s.connect_ex(("127.0.0.1",8080)))' 2>/dev/null; then
+        editor_launcher=$(python3 - <<'EDITOR_PY'
+import pathlib, re, tomllib
+try:
+    config = tomllib.loads(pathlib.Path('/run/workspace/profile/share/workspace/services/code.toml').read_text())
+    command = config.get('command', [])
+    if not command or not re.fullmatch(r'/nix/store/[^/]+/bin/workspace-code', command[0]):
+        raise ValueError('invalid platform code service')
+    match = re.search(r'export PATH="(/nix/store/[^"\n]+/bin):\$PATH"', pathlib.Path(command[0]).read_text())
+    if not match:
+        raise ValueError('missing platform code-server')
+    print(match[1] + '/code-server')
+except (OSError, ValueError, TypeError, KeyError, IndexError):
+    pass
+EDITOR_PY
+)
+        if [ -x "$editor_launcher" ]; then
+            editor_extensions=()
+            if [ -d /run/challenge/share/code/extensions ]; then
+                editor_extensions=(--extensions-dir=/run/challenge/share/code/extensions)
+            fi
+            echo '[workspace] Starting fallback editor; Aita and clipboard tracking may be unavailable.' >> "$STARTUP_LOG"
+            runuser -u hacker -- env HOME=/home/hacker LIBC=glibc "$editor_launcher" \
+                --auth=none --bind-addr=0.0.0.0:8080 --trusted-origins='*' \
+                --disable-telemetry --disable-update-check --config=/dev/null \
+                "${editor_extensions[@]}" "${clevel_work_dir:-/home/hacker}" \
+                >> /var/log/cse-workspace-editor.log 2>&1 &
+        else
+            echo '[workspace] Could not locate the platform editor.' >> "$STARTUP_LOG"
+        fi
+    fi
 fi
 
 startup_timing_end "final setup"

@@ -175,7 +175,20 @@ DEST = Path('/run/ultima-code-server')
 
 
 def discover():
-    launcher = Path('/run/dojo/bin/code-server').resolve()
+    launcher = Path('/run/dojo/bin/code-server')
+    if not launcher.exists():
+        import tomllib
+        service = Path('/run/workspace/profile/share/workspace/services/code.toml')
+        config = tomllib.loads(service.read_text())
+        command = config.get('command')
+        if not isinstance(command, list) or not command or not re.fullmatch(r'/nix/store/[^/]+/bin/workspace-code', command[0]):
+            raise RuntimeError('Unsupported workspace code service')
+        wrapper = Path(command[0]).read_text()
+        binary_path = re.search(r'export PATH="(/nix/store/[^"\n]+/bin):\$PATH"', wrapper)
+        if not binary_path:
+            raise RuntimeError('Cannot locate workspace code-server launcher')
+        launcher = Path(binary_path[1]) / 'code-server'
+    launcher = launcher.resolve()
     for _ in range(5):
         text = launcher.read_text()
         entry = re.search(r'(/nix/store/[^\s"\']+/out/node/entry\.js)', text)
@@ -273,7 +286,8 @@ def main():
     if args.start:
         if os.geteuid() != 0:
             raise RuntimeError('--start must run as root from .init')
-        pidfile = Path('/run/dojo/var/code-service/code-server.pid')
+        new_runtime = not Path('/run/dojo/bin/dojo-service').exists()
+        pidfile = Path('/run/cse-workspace-editor.pid' if new_runtime else '/run/dojo/var/code-service/code-server.pid')
         if pidfile.exists():
             try:
                 pid = int(pidfile.read_text())
@@ -307,7 +321,15 @@ def main():
             os.setuid(user.pw_uid)
 
         env = dict(os.environ, HOME=user.pw_dir, USER='hacker', LOGNAME='hacker')
-        subprocess.run(command, check=True, env=env, cwd=user.pw_dir, preexec_fn=demote)
+        if new_runtime:
+            env['LIBC'] = 'glibc'
+            with open('/var/log/cse-workspace-editor.log', 'ab') as log:
+                process = subprocess.Popen(command[3:], env=env, cwd=user.pw_dir, preexec_fn=demote,
+                                           stdout=log, stderr=log, start_new_session=True)
+            pidfile.write_text(str(process.pid))
+            pidfile.chmod(0o600)
+        else:
+            subprocess.run(command, check=True, env=env, cwd=user.pw_dir, preexec_fn=demote)
         import time
         import urllib.request
         for _ in range(50):
