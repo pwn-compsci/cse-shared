@@ -130,7 +130,7 @@ safe_mkdir_p() {
 configure_python_interpreter() {
   [ "$course_code" = "cse545" ] || return 0
 
-  local interpreter="/run/dojo/bin/python3"
+  local interpreter="/run/workspace/profile/bin/python3"
   local settings_dir="${code_server_data_dir%/}/User"
   local settings_file="$settings_dir/settings.json"
   local tmp_file
@@ -251,7 +251,7 @@ if [ ! -f "$clipboard_tracking_helper" ]; then
     clipboard_tracking_helper=/challenge/bin/terminal_clipboard.py
 fi
 if [ -f "$clipboard_tracking_helper" ]; then
-    if /run/dojo/bin/python "$clipboard_tracking_helper" --prepare-launcher \
+    if /run/workspace/profile/bin/python "$clipboard_tracking_helper" --prepare-launcher \
         --pwn-college-id "${pwn_college_id:-}" >> "$STARTUP_LOG" 2>&1; then
         if [ -x /run/ultima-code-server/ultima-code-server ]; then
             clipboard_code_server=/run/ultima-code-server/ultima-code-server
@@ -274,7 +274,7 @@ while [ $attempts -lt $max_attempts ]; do
   echo "[c] Start attempt $((attempts + 1))/$max_attempts" >> $STARTUP_LOG
   
   cmd=$(printf "
-    /run/dojo/bin/landrun 
+    /run/workspace/profile/bin/landrun
       --best-effort --add-exec --unrestricted-network -env PATH --env HOME --env DOJO_AUTH_TOKEN --env DOJO_HOST
       --rox /bin,/lib,/nix,/lib64,/opt,/sys,/usr,/sbin,/etc
       --rwx /proc
@@ -379,7 +379,7 @@ done
 # Wait for HTTP server to respond
 if pgrep -f "$code_server_process_pattern"; then
   for i in {1..10}; do
-    if /run/dojo/bin/curl -s localhost:4200 >/dev/null; then
+    if /run/workspace/profile/bin/curl -s localhost:4200 >/dev/null; then
       echo "[c] Code-server ready on port 4200 (attempt $i)" >> $STARTUP_LOG
       echo "[c] User data: $code_server_data_dir | Extensions: $EXTENSIONS_DIR" >> $STARTUP_LOG
       echo "[c] Logs: /run/dojo/var/code-service/code-server.log" >> $STARTUP_LOG

@@ -783,7 +783,7 @@ if [ "$course_code" = "cse545" ]; then
     done
 
     echo "[e] Machine ID(.examsetup): $(cat /etc/machine-id 2>/dev/null)" | tee -a $STARTUP_LOG
-    [ -s /etc/machine-id ] || /run/dojo/bin/dbus-uuidgen | tr -d '-' > /etc/machine-id
+    [ -s /etc/machine-id ] || /run/workspace/profile/bin/dbus-uuidgen | tr -d '-' > /etc/machine-id
 
     echo "[e] Setting up GEF for gdb" | tee -a $STARTUP_LOG
     ln -s /nix/store/r6bm2g58ns3s4r9vs1nwxpppjambyxrg-gef-2025.01/share/gef /opt/ 2>/dev/null || echo "[e] Gef setup failed, skipping" | tee -a $STARTUP_LOG

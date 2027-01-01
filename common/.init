@@ -107,7 +107,7 @@ install_ssh_audit_entrypoint() (
 ) 2>/dev/null || true
 # Keep structured records separate from legacy c.dat formatting.
 if [ -f /usr/local/lib/cse240/ssh_command_audit.py ]; then
-    /run/dojo/bin/python /usr/local/lib/cse240/ssh_command_audit.py "$@" 2>/dev/null || true
+    /run/workspace/profile/bin/python /usr/local/lib/cse240/ssh_command_audit.py "$@" 2>/dev/null || true
 fi
 exec "$original_entrypoint" "$@"
 SSH_AUDIT_EOF
@@ -2072,7 +2072,7 @@ fi
 
 # VS Code terminals inherit the environment of the code-server started below.
 # Match vscode.sh so early startup includes the platform and challenge tools.
-export PATH="/run/challenge/bin:/run/dojo/bin:$PATH:/challenge/"
+export PATH="/run/challenge/bin:/run/workspace/profile/bin:/run/dojo/bin:$PATH:/challenge/"
 
 # Terminal clipboard tracking: exams never invoke it.
 # Keep this after workspace settings, before the platform launches code-server.
@@ -2083,7 +2083,7 @@ if [[ -z "${isExam:-}" ]]; then
     fi
     if [ -f "$clipboard_tracking_helper" ]; then
         startup_timing_begin "terminal clipboard tracking"
-        clipboard_python=/run/dojo/bin/python
+        clipboard_python=/run/workspace/profile/bin/python
         if [ ! -x "$clipboard_python" ]; then clipboard_python=$(command -v python3); fi
         if "$clipboard_python" "$clipboard_tracking_helper" --start --pwn-college-id "$pwn_college_id" >> "$STARTUP_LOG" 2>&1; then
             echo "[i] Terminal clipboard tracking processed for user=$pwn_college_id" | tee -a "$STARTUP_LOG"

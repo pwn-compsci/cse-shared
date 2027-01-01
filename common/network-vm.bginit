@@ -97,7 +97,7 @@ alias hackbox='if [ -f /tmp/.vm_setup_in_progress ]; then echo "⚠️  VM setup
 alias hb='hackbox'
 EOF
 
-export PATH=/run/dojo/bin/:$PATH
+export PATH=/run/workspace/profile/bin:/run/dojo/bin:$PATH
 
 # Fix SSH config by removing unsupported GSSAPIAuthentication option
 [ "$IS_ADMIN" = true ] && echo "[b] $(date '+%H:%M:%S') Fixing SSH config by removing unsupported options" >> /challenge/startup.log

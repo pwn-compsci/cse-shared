@@ -280,7 +280,7 @@ def main():
         return
     source, node = discover()
     prepare(source, args.destination)
-    if args.prepare_launcher:
+    if args.prepare_launcher or (args.start and not Path('/run/dojo/bin/dojo-service').exists()):
         write_launcher(args.destination, node)
     print(f'Patched writable copy: {args.destination}', flush=True)
     if args.start:

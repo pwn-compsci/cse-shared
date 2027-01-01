@@ -295,7 +295,7 @@ def saved_workspace(path):
         if not isinstance(data['settings'].get('terminal.integrated.env.linux'), dict):
             data['settings']['terminal.integrated.env.linux'] = {}
         environment = data['settings']['terminal.integrated.env.linux']
-        environment['PATH'] = '/opt/practice-review-bin:/challenge:/challenge/bin:/run/dojo/bin:${env:PATH}'
+        environment['PATH'] = '/opt/practice-review-bin:/challenge:/challenge/bin:/run/workspace/profile/bin:/run/dojo/bin:${env:PATH}'
         environment['PROMPT_COMMAND'] = 'source /opt/practice-review-bin/history.sh; __cse_log_cmd'
 
         if not isinstance(data.get('tasks'), dict):

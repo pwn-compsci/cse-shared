@@ -158,7 +158,7 @@ def ensure_running(home, folders, locked_file):
         shell_files.append(Path(home) / ('.' + Path(home).name + 'env'))
         shell_rules = [value for path in shell_files if path.is_file() for value in ('--rw', str(path))]
         command = [
-            '/run/dojo/bin/landrun', '--best-effort', '--add-exec', '--unrestricted-network',
+            '/run/workspace/profile/bin/landrun', '--best-effort', '--add-exec', '--unrestricted-network',
             '--env', 'PATH', '--env', 'HOME',
             '--rox', '/bin,/lib,/nix,/lib64,/opt,/sys,/usr,/sbin,/etc',
             '--rwx', '/proc,/tmp,/run,/challenge',

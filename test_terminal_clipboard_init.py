@@ -56,7 +56,7 @@ class TerminalClipboardInitTests(unittest.TestCase):
         self.assertIn('-- /run/dojo/bin/dojo-service start code-service/code-server', script)
         self.assertIn('          $clipboard_code_server', script)
         self.assertIn('--bind-addr=127.0.0.1:4200', script)
-        self.assertIn('/run/dojo/bin/landrun', script)
+        self.assertIn('/run/workspace/profile/bin/landrun', script)
 
     def test_patch_and_idempotence_and_changed_version_refusal(self):
         with tempfile.TemporaryDirectory() as directory:

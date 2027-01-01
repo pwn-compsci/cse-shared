@@ -8,7 +8,7 @@ set -euo pipefail
 #   USE_SNAPSHOT=yes ./start_victim_vm.sh      # Boot from snapshot
 #   VICTIM_NUM=1 ./start_victim_vm.sh          # Multiple victims
 
-PATH=/run/dojo/bin/:$PATH
+PATH=/run/workspace/profile/bin:/run/dojo/bin:$PATH
 
 # Configuration
 VICTIM_NUM="${VICTIM_NUM:-1}"
